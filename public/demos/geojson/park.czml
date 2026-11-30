@@ -1,0 +1,15 @@
+[
+  { "id": "document", "version": "1.0", "name": "园区测站样例" },
+  {
+    "id": "station-a",
+    "name": "园区环境监测站",
+    "position": { "cartographicDegrees": [120.122, 30.236, 24] },
+    "point": { "pixelSize": 12, "color": { "rgba": [121, 218, 199, 255] } },
+    "label": {
+      "text": "环境监测站",
+      "font": "15px sans-serif",
+      "showBackground": true,
+      "pixelOffset": { "cartesian2": [0, -24] }
+    }
+  }
+]

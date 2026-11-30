@@ -66,6 +66,7 @@ export class PlotController {
   constructor(
     private readonly viewer: Viewer,
     private readonly onStateChange: (state: PlotState) => void = () => {},
+    private readonly canPick: () => boolean = () => true,
   ) {
     this.renderer = new PlotPrimitiveRenderer(viewer.scene)
     this.handler = new ScreenSpaceEventHandler(viewer.canvas)
@@ -275,6 +276,7 @@ export class PlotController {
   }
 
   private onClick: ScreenSpaceEventHandler.PositionedEventCallback = ({ position }) => {
+    if (!this.canPick()) return
     const draft = this.draft
     if (draft) {
       if (!hasContent(draft)) return

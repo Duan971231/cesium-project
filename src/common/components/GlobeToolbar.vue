@@ -3,22 +3,42 @@ import { ref, useId } from 'vue'
 
 import AppIcon from '@/components/AppIcon.vue'
 
+type ToolPanel = 'plot' | 'vector' | 'demos'
+const props = defineProps<{ plotActive?: boolean; initialPanel?: 'vector' | 'demos' | undefined }>()
+const slots = defineSlots<{
+  launcher?: () => unknown
+  plot?: (props: { suspended: boolean }) => unknown
+  vector?: () => unknown
+  demos?: () => unknown
+}>()
 const emit = defineEmits<{ screenshot: [] }>()
 
-const expanded = ref(false)
-const showPlot = ref(false)
+const expanded = defineModel<boolean>('expanded', { required: true })
+const activePanel = ref<ToolPanel | null>(props.initialPanel ?? null)
 const actionsId = useId()
 const plotId = useId()
+const vectorId = useId()
+const demosId = useId()
+
+function toggleToolbar() {
+  expanded.value = !expanded.value
+  if (!expanded.value && activePanel.value !== 'plot') activePanel.value = null
+}
+
+function togglePanel(panel: ToolPanel) {
+  activePanel.value = activePanel.value === panel ? null : panel
+}
 </script>
 
 <template>
   <section class="globe-toolbar" aria-label="地图工具">
+    <slot name="launcher" />
     <button
       class="tool-launcher"
       type="button"
       :aria-expanded="expanded"
       :aria-controls="actionsId"
-      @click="expanded = !expanded"
+      @click="toggleToolbar"
     >
       <AppIcon name="tools" />
       工具
@@ -29,12 +49,38 @@ const plotId = useId()
         <button
           class="tool-action"
           type="button"
-          :aria-expanded="showPlot"
+          :aria-expanded="activePanel === 'plot'"
           :aria-controls="plotId"
-          @click="showPlot = !showPlot"
+          @click="togglePanel('plot')"
         >
           <AppIcon name="draw" />
           标绘
+        </button>
+        <button
+          v-if="slots.vector"
+          class="tool-action"
+          type="button"
+          :aria-expanded="activePanel === 'vector'"
+          :aria-controls="vectorId"
+          :disabled="plotActive"
+          :title="plotActive ? '结束当前标绘操作后可打开矢量图层' : undefined"
+          @click="togglePanel('vector')"
+        >
+          <AppIcon name="layers" />
+          矢量
+        </button>
+        <button
+          v-if="slots.demos"
+          class="tool-action"
+          type="button"
+          :aria-expanded="activePanel === 'demos'"
+          :aria-controls="demosId"
+          :disabled="plotActive"
+          :title="plotActive ? '结束当前标绘操作后可打开示例' : undefined"
+          @click="togglePanel('demos')"
+        >
+          <AppIcon name="globe" />
+          示例
         </button>
         <button
           class="tool-action"
@@ -48,8 +94,14 @@ const plotId = useId()
       </div>
     </Transition>
 
-    <div v-show="expanded && showPlot" :id="plotId" class="plot-slot">
-      <slot name="plot" />
+    <div v-show="expanded && activePanel === 'plot'" :id="plotId" class="tool-panel">
+      <slot name="plot" :suspended="activePanel === 'vector' || activePanel === 'demos'" />
+    </div>
+    <div v-show="expanded && activePanel === 'vector'" :id="vectorId" class="tool-panel">
+      <slot v-if="expanded && activePanel === 'vector'" name="vector" />
+    </div>
+    <div v-show="expanded && activePanel === 'demos'" :id="demosId" class="tool-panel demos-panel">
+      <slot v-if="expanded && activePanel === 'demos'" name="demos" />
     </div>
   </section>
 </template>
@@ -59,13 +111,20 @@ const plotId = useId()
   --toolbar-border: #34486a;
   position: absolute;
   z-index: 3;
-  top: 24px;
-  right: 22px;
+  top: 14px;
+  left: 50%;
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid #34486a;
+  border-radius: 14px;
+  background: #111c30f5;
+  box-shadow: 0 4px 18px #01040c44;
+  transform: translateX(-50%);
 }
 
-.tool-launcher,
 .tool-actions,
-.plot-slot {
+.tool-panel {
   border: 1px solid var(--toolbar-border);
   border-radius: 10px;
   background: #111c30f5;
@@ -86,13 +145,14 @@ const plotId = useId()
 }
 
 .tool-launcher {
-  position: relative;
+  border-radius: 9px;
 }
 
 .tool-actions {
   position: absolute;
-  top: 0;
-  right: calc(100% + 8px);
+  top: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
   display: flex;
   overflow: hidden;
 }
@@ -125,14 +185,20 @@ button[aria-expanded='true'] {
   outline-offset: -3px;
 }
 
-.plot-slot {
+.tool-panel {
   position: absolute;
-  top: calc(100% + 8px);
-  right: 0;
+  top: calc(100% + 60px);
+  left: 50%;
+  transform: translateX(-50%);
   width: min(300px, calc(100vw - 20px));
   max-height: max(160px, calc(100dvh - 192px));
   overflow-y: auto;
   scrollbar-width: thin;
+}
+
+.demos-panel {
+  width: min(460px, calc(100vw - 20px));
+  overflow: hidden;
 }
 
 .slide-left-enter-active,
@@ -148,7 +214,6 @@ button[aria-expanded='true'] {
 .slide-left-leave-to {
   clip-path: inset(0 0 0 100%);
   opacity: 0;
-  transform: translateX(8px);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -161,7 +226,16 @@ button[aria-expanded='true'] {
 @media (max-width: 580px) {
   .globe-toolbar {
     top: 12px;
-    right: 10px;
+  }
+
+  .tool-action {
+    gap: 4px;
+    padding-inline: 7px;
+    font-size: 0.75rem;
+  }
+
+  .tool-action svg {
+    width: 14px;
   }
 }
 </style>

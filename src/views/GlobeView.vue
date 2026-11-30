@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import 'cesium/Build/Cesium/Widgets/widgets.css'
 
-import { ref, useTemplateRef } from 'vue'
-import { RouterLink } from 'vue-router'
+import { computed, defineAsyncComponent, ref, useTemplateRef } from 'vue'
+import { RouterLink, useRoute } from 'vue-router'
 
 import GlobeToolbar from '@/common/components/GlobeToolbar.vue'
 import AppIcon from '@/components/AppIcon.vue'
@@ -16,13 +16,36 @@ import { useVolumetricClouds } from '@/modules/volumetric-clouds/useVolumetricCl
 import { useWindLayer } from '@/modules/wind/useWindLayer'
 
 const screenshotOpen = ref(false)
+const plotActive = ref(false)
+const route = useRoute()
+const initialDemo = computed(() => {
+  const demo = route.query['demo']
+  return typeof demo === 'string' ? demo : ''
+})
+const initialTool = computed(() =>
+  initialDemo.value === 'geojson' ? 'vector' : initialDemo.value ? 'demos' : undefined,
+)
+const toolsOpen = ref(Boolean(initialTool.value))
+const layersOpen = ref(false)
+
+function toggleLayers() {
+  layersOpen.value = !layersOpen.value
+  if (layersOpen.value) toolsOpen.value = false
+}
+const GeoJsonDemoPanel = defineAsyncComponent(
+  () => import('@/modules/vector/components/GeoJsonDemoPanel.vue'),
+)
+const CesiumDemoPanel = defineAsyncComponent(
+  () => import('@/modules/cesium-demos/components/CesiumDemoPanel.vue'),
+)
 
 const {
   viewer,
   status,
   showImagery,
   showAtmosphere,
-  camera,
+  heading,
+  pointerCoordinates,
   resetView,
   zoom,
   baseMap,
@@ -63,19 +86,16 @@ function prepareScreenshotCanvas(canvas: HTMLCanvasElement) {
 
 <template>
   <main class="workspace">
-    <header class="workspace-header">
-      <div class="brand">
-        <span class="brand-icon"><AppIcon name="globe" /></span>
-        <span>寰图</span>
-        <h1>三维地球工作台</h1>
-      </div>
-      <RouterLink class="home-link" :to="{ name: 'home' }">
-        <AppIcon name="home" />
-        <span>返回首页</span>
-      </RouterLink>
-    </header>
-
     <section class="stage" aria-label="三维地球场景">
+      <RouterLink
+        class="home-link"
+        :to="{ name: 'home' }"
+        aria-label="山海集 · 返回首页"
+        title="返回首页"
+      >
+        <AppIcon name="globe" />
+        <span>山海集</span>
+      </RouterLink>
       <div ref="globe" class="globe-container"></div>
       <canvas ref="windCanvas" class="wind-canvas" aria-hidden="true"></canvas>
       <div v-if="status !== 'ready'" class="scene-message" role="status">
@@ -83,9 +103,37 @@ function prepareScreenshotCanvas(canvas: HTMLCanvasElement) {
         <template v-else>地球加载失败。请确认浏览器支持 WebGL 2，然后刷新页面。</template>
       </div>
 
-      <GlobeToolbar @screenshot="screenshotOpen = true">
-        <template #plot>
-          <PlotPanel :viewer="viewer" />
+      <GlobeToolbar
+        v-model:expanded="toolsOpen"
+        :plot-active="plotActive"
+        :initial-panel="initialTool"
+        @screenshot="screenshotOpen = true"
+        @update:expanded="layersOpen = false"
+      >
+        <template #launcher>
+          <button
+            class="layer-launcher"
+            type="button"
+            :aria-expanded="layersOpen"
+            aria-controls="scene-layers"
+            @click="toggleLayers"
+          >
+            <AppIcon name="layers" />图层
+          </button>
+        </template>
+        <template #plot="{ suspended }">
+          <PlotPanel :viewer="viewer" :suspended="suspended" @interaction="plotActive = $event" />
+        </template>
+        <template #vector>
+          <GeoJsonDemoPanel :viewer="viewer" />
+        </template>
+        <template #demos>
+          <CesiumDemoPanel
+            :viewer="viewer"
+            :scene-mode="sceneMode"
+            :morphing="morphing"
+            :initial-demo="initialDemo"
+          />
         </template>
       </GlobeToolbar>
 
@@ -96,7 +144,13 @@ function prepareScreenshotCanvas(canvas: HTMLCanvasElement) {
       />
 
       <div class="panel-area">
-        <FloatingPanel title="场景图层" side="left" icon="layers">
+        <FloatingPanel
+          v-if="layersOpen"
+          id="scene-layers"
+          title="场景图层"
+          side="left"
+          icon="layers"
+        >
           <div class="mode-buttons" role="group" aria-label="地图视图模式">
             <button
               v-for="mode in sceneModes"
@@ -237,7 +291,7 @@ function prepareScreenshotCanvas(canvas: HTMLCanvasElement) {
           <p v-if="cloudError" class="layer-message" role="status">{{ cloudError }}</p>
         </FloatingPanel>
         <VolumetricCloudPanel
-          v-if="showClouds"
+          v-if="layersOpen && showClouds"
           v-model="cloudOptions"
           :suspended="sceneMode !== '3D' || morphing"
         />
@@ -246,7 +300,7 @@ function prepareScreenshotCanvas(canvas: HTMLCanvasElement) {
       <div v-if="status === 'ready'" class="camera-controls" role="group" aria-label="视角操作">
         <div class="compass" aria-hidden="true">
           <span>N</span>
-          <AppIcon name="compass" :style="{ transform: `rotate(${-camera.heading}deg)` }" />
+          <AppIcon name="compass" :style="{ transform: `rotate(${-heading}deg)` }" />
         </div>
         <div class="camera-buttons">
           <button type="button" title="放大" aria-label="放大" @click="zoom('in')">
@@ -261,50 +315,26 @@ function prepareScreenshotCanvas(canvas: HTMLCanvasElement) {
         </div>
       </div>
       <div ref="credits" class="scene-credits"></div>
-    </section>
-
-    <footer class="status-bar">
-      <span class="navigation-hint">拖动旋转 · 滚轮缩放</span>
-      <div v-if="status === 'ready'" class="camera-stats" aria-label="相机位置">
-        <span><span class="stat-label">经度</span> {{ camera.longitude.toFixed(2) }}°</span>
-        <span><span class="stat-label">纬度</span> {{ camera.latitude.toFixed(2) }}°</span>
-        <span><span class="stat-label">高度</span> {{ camera.altitude.toFixed(1) }} km</span>
+      <div class="position-info" role="group" aria-label="鼠标位置，经度、纬度">
+        {{ pointerCoordinates }}
       </div>
-    </footer>
+    </section>
   </main>
 </template>
 
 <style scoped>
 .workspace {
-  display: grid;
-  grid-template-rows: 64px minmax(290px, 1fr) 38px;
   height: 100dvh;
   background: #0a101d;
 }
 
-.workspace-header,
-.status-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding-inline: 22px;
-  background: #101827;
-}
-
-.workspace-header {
-  border-bottom: 1px solid #293651;
-}
-
-.workspace-header h1 {
-  margin: 0 0 0 6px;
-  border-left: 1px solid #3d4d68;
-  padding-left: 16px;
-  color: #b4c3db;
-  font-size: 0.88rem;
-  font-weight: 500;
-}
-
 .home-link {
+  position: absolute;
+  z-index: 3;
+  top: 18px;
+  left: 18px;
+  min-height: 42px;
+  background: #111c30ed;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -326,6 +356,7 @@ function prepareScreenshotCanvas(canvas: HTMLCanvasElement) {
 }
 
 .stage {
+  height: 100%;
   position: relative;
   isolation: isolate;
   overflow: hidden;
@@ -388,7 +419,29 @@ function prepareScreenshotCanvas(canvas: HTMLCanvasElement) {
 
 .panel-area {
   z-index: 2;
+  top: 64px;
   pointer-events: none;
+}
+
+.layer-launcher {
+  display: inline-flex;
+  min-height: 42px;
+  align-items: center;
+  gap: 7px;
+  border-radius: 9px;
+  padding: 0 13px;
+  color: #e4efff;
+  font-size: 0.875rem;
+}
+
+.layer-launcher:hover,
+.layer-launcher[aria-expanded='true'] {
+  background: #263c5e;
+}
+
+.layer-launcher svg {
+  width: 17px;
+  color: #96c0ff;
 }
 
 .scene-message {
@@ -601,38 +654,25 @@ function prepareScreenshotCanvas(canvas: HTMLCanvasElement) {
   font-size: 0.75rem;
 }
 
-.status-bar {
-  border-top: 1px solid #293651;
-  color: #aabbd4;
-  font-size: 0.8rem;
-}
-
-.camera-stats {
-  display: flex;
-  gap: 18px;
+.position-info {
+  position: absolute;
+  z-index: 2;
+  bottom: 38px;
+  left: 12px;
+  border: 1px solid #34445e;
+  border-radius: 8px;
+  background: #111a2bed;
+  padding: 5px 9px;
   color: #d7e4fa;
-  font-family: var(--mono);
+  font: 0.75rem/1.4 var(--mono);
+  pointer-events: none;
   white-space: nowrap;
 }
 
-.stat-label {
-  color: #aabbd4;
-  font-family: var(--sans);
-}
-
 @media (max-width: 580px) {
-  .workspace-header,
-  .status-bar {
-    padding-inline: 10px;
-  }
-
-  .workspace-header h1 {
-    margin-left: 0;
-    padding-left: 8px;
-    font-size: 0.75rem;
-  }
-
   .home-link {
+    left: 10px;
+    top: 16px;
     gap: 4px;
     padding-inline: 6px;
     font-size: 0.75rem;
@@ -653,15 +693,8 @@ function prepareScreenshotCanvas(canvas: HTMLCanvasElement) {
     right: 10px;
   }
 
-  .navigation-hint {
-    display: none;
-  }
-
-  .camera-stats {
-    justify-content: space-between;
-    width: 100%;
-    gap: 4px;
-    font-size: 0.7rem;
+  .position-info {
+    max-width: calc(100% - 76px);
   }
 }
 </style>

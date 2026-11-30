@@ -2,190 +2,233 @@
 import { RouterLink } from 'vue-router'
 
 import AppIcon from '@/components/AppIcon.vue'
-
-const earthImage = `${import.meta.env.BASE_URL}earth-preview.png`
 </script>
 
 <template>
   <main class="welcome">
-    <div class="stars" aria-hidden="true"></div>
-    <header class="welcome-header">
-      <div class="brand">
-        <span class="brand-icon"><AppIcon name="globe" /></span>
-        <span>寰图</span>
-      </div>
+    <header class="brand">
+      <span class="brand-icon"><AppIcon name="globe" /></span>
+      <span>山海集</span>
     </header>
-
-    <div class="welcome-content">
-      <div class="welcome-copy">
-        <p class="welcome-kicker">CESIUM WORKSPACE</p>
-        <h1>三维地球<br />工作台<span>。</span></h1>
-        <p class="welcome-intro">浏览交互式三维地球，管理场景显示，并扩展自己的空间工具。</p>
-        <RouterLink class="enter-button" :to="{ name: 'globe' }">
-          <AppIcon name="globe" />
-          进入工作台
-        </RouterLink>
+    <section class="cover" aria-labelledby="welcome-title">
+      <div class="hero-art" aria-hidden="true">
+        <span class="orbit-back"></span>
+        <img class="hero-shadow" src="/k1.png" alt="" width="902" height="1406" />
+        <img src="/K2.png" alt="" width="902" height="1406" fetchpriority="high" />
       </div>
-      <div class="earth-art" aria-hidden="true">
-        <div class="earth-orbit"></div>
-        <img :src="earthImage" alt="" width="880" height="880" fetchpriority="high" />
+      <div class="cover-copy">
+        <div class="cover-heading">
+          <h1 id="welcome-title">地图<span>工作台</span></h1>
+          <p>探索三维地理可视化与空间分析在不同行业中的应用。</p>
+        </div>
+        <div class="actions">
+          <RouterLink class="enter-button" :to="{ name: 'globe' }"
+            >进入工作台 <span aria-hidden="true">→</span></RouterLink
+          >
+          <RouterLink class="docs-link" :to="{ name: 'docs' }" target="_blank" rel="noopener">
+            查看文档
+          </RouterLink>
+        </div>
       </div>
-    </div>
-
-    <footer class="welcome-footer">
-      <span>基于 CesiumJS</span>
-      <span>Natural Earth II 影像</span>
-    </footer>
+    </section>
   </main>
 </template>
 
 <style scoped>
 .welcome {
-  position: relative;
+  user-select: none;
   display: grid;
-  grid-template-rows: auto 1fr auto;
+  grid-template-rows: auto 1fr;
   min-height: 100svh;
-  overflow: hidden;
-  padding: 30px max(6vw, 26px) 26px;
-  background: radial-gradient(ellipse at 75% 49%, #102344 0%, #090f22 46%, #060a14 80%);
+  overflow: clip;
+  padding: clamp(18px, 3vw, 40px) clamp(20px, 6vw, 100px);
+  background: radial-gradient(ellipse at 28% 44%, #423556 0%, #22273f 35%, #101929 70%);
 }
-
-.stars {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background-image:
-    radial-gradient(circle, #d5e7ff 0.7px, transparent 1.2px),
-    radial-gradient(circle, #82b6ff 0.65px, transparent 1.1px),
-    radial-gradient(circle, #a2c4ea 0.55px, transparent 1px);
-  background-position:
-    27px 12px,
-    73px 27px,
-    2px 98px;
-  background-size:
-    127px 193px,
-    211px 137px,
-    173px 229px;
-  mask-image: linear-gradient(104deg, transparent 9%, #000 64%);
-  opacity: 0.48;
-}
-
-.welcome-header,
-.welcome-footer {
-  position: relative;
-  z-index: 1;
-}
-
-.welcome-content {
-  position: relative;
+.cover {
+  width: min(100%, 1500px);
+  margin-inline: auto;
   display: grid;
-  grid-template-columns: minmax(0, 4fr) minmax(0, 6fr);
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  column-gap: clamp(24px, 4vw, 72px);
   align-items: center;
-  min-height: 520px;
 }
-
-.welcome-copy {
+.cover-copy {
+  grid-area: 1 / 2;
   position: relative;
   z-index: 1;
+  padding-block: 30px;
 }
-
-.welcome-kicker {
-  margin: 0 0 22px;
-  color: #83b5ff;
-  font: 650 0.76rem/1.3 var(--mono);
-  letter-spacing: 0.2em;
+.hero-art {
+  position: relative;
+  isolation: isolate;
+  grid-area: 1 / 1;
+  height: clamp(320px, 83svh, 940px);
 }
-
+.hero-art::before,
+.hero-art::after,
+.orbit-back {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 51%;
+  width: 90%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+}
+.hero-art::before {
+  background: linear-gradient(148deg, #bc9cb7, #73688c 43%, #3e405e 76%);
+  box-shadow:
+    inset 1px 1px 1px #f5d1e9a8,
+    0 0 84px #c499d214;
+}
+.hero-art::after,
+.orbit-back {
+  width: 117%;
+  aspect-ratio: 3.4;
+  border: 1px solid #236b73;
+  box-shadow: 0 0 0 1px #a2e6de;
+  transform: translate(-50%, -50%) rotate(-27deg);
+}
+.orbit-back {
+  z-index: -1;
+  clip-path: inset(-2px -2px 50%);
+}
+.hero-art::after {
+  z-index: 2;
+  clip-path: inset(50% -2px -2px);
+}
+.hero-art img {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+.hero-shadow {
+  translate: 2.6% 1.8%;
+  opacity: 0.32;
+}
+.cover-heading {
+  width: max-content;
+  max-width: 100%;
+}
 h1 {
   margin: 0;
-  color: #f5f8ff;
-  font-size: clamp(3.6rem, 6.7vw, 7.2rem);
-  font-weight: 750;
-  line-height: 1.09;
-  letter-spacing: -0.065em;
+  color: #fff9fc;
+  font-size: clamp(2.5rem, 6.4vw, 6.5rem);
+  white-space: nowrap;
+  line-height: 1.06;
+  letter-spacing: -0.045em;
 }
-
 h1 span {
-  color: #77aaff;
+  color: #debed8;
 }
-
-.welcome-intro {
-  max-width: 24rem;
-  margin: 24px 0 32px;
-  color: #a8b9d6;
-  font-size: 1rem;
-  line-height: 1.8;
+.cover-heading p {
+  contain: inline-size;
+  margin: 24px 0 0;
+  line-height: 1.85;
+  color: #c4c9da;
 }
-
-.enter-button {
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 30px;
+}
+.actions > * {
   display: inline-flex;
   align-items: center;
-  gap: 11px;
-  padding: 15px 24px;
-  border-radius: 10px;
-  background: #89b7ff;
-  box-shadow: 0 6px 32px #4e88fe44;
-  color: #09192e;
-  font-weight: 750;
+  justify-content: center;
+  gap: 14px;
+  min-height: 46px;
+  padding: 0 20px;
+  border-radius: 8px;
+  font-size: 0.95rem;
+}
+.enter-button {
+  background: #f0deec;
+  color: #302537;
+  font-weight: 650;
   text-decoration: none;
-  transition: background 160ms ease;
 }
-
 .enter-button:hover {
-  background: #afceff;
+  background: #fff3fb;
 }
-
-.enter-button svg {
-  width: 20px;
+.docs-link {
+  border: 1px solid #51586d;
+  background: #1c2436;
+  color: #e0e5f0;
+  text-decoration: none;
 }
-
-.earth-art {
-  position: relative;
-  width: min(58vw, 76vh, 880px);
-  aspect-ratio: 1;
-  justify-self: center;
+.docs-link:hover {
+  background: #29354b;
 }
-
-.earth-art img {
-  position: relative;
-  display: block;
-  width: 100%;
-  height: auto;
-  filter: drop-shadow(0 0 38px #3977c74d);
-}
-
-.earth-orbit {
-  position: absolute;
-  inset: 1%;
-  border: 1px solid #79aeff33;
-  border-radius: 50%;
-}
-
-.welcome-footer {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  border-top: 1px solid #809bc126;
-  padding-top: 16px;
-  color: #90a2bf;
-  font-size: 0.8rem;
-}
-
-@media (max-width: 720px) {
-  .welcome-content {
-    grid-template-columns: 1fr;
-    grid-template-rows: auto auto;
-    min-height: 0;
-    padding-block: 64px 24px;
+@media (prefers-reduced-motion: no-preference) {
+  .hero-art {
+    animation: art-enter 700ms ease-out;
   }
-
+  .hero-art img {
+    animation: hover-art 6s ease-in-out infinite;
+  }
+  .hero-art .hero-shadow {
+    animation-delay: -0.7s;
+  }
+  .cover-copy {
+    animation: reveal 550ms ease-out both;
+  }
+}
+@keyframes art-enter {
+  from {
+    opacity: 0;
+    transform: translateX(-24px);
+  }
+}
+@keyframes hover-art {
+  50% {
+    transform: translateY(-9px);
+  }
+}
+@keyframes reveal {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@media (max-width: 680px) {
+  .cover {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: center;
+  }
+  .hero-art {
+    grid-area: 1 / 1;
+    width: min(100%, 460px, 63svh);
+    height: clamp(220px, 49svh, 500px);
+    justify-self: center;
+  }
+  .cover-copy {
+    grid-area: 2 / 1;
+    padding-block: 0 16px;
+    text-align: center;
+  }
   h1 {
-    font-size: clamp(3.1rem, 12vw, 5.3rem);
+    font-size: clamp(2rem, 8vw, 3rem);
   }
-
-  .earth-art {
-    width: min(94vw, 460px);
-    margin-block: 16px;
+  .cover-heading {
+    margin-inline: auto;
+  }
+  .cover-heading p {
+    margin-top: 12px;
+  }
+  .actions {
+    justify-content: center;
+    margin-top: 20px;
   }
 }
 </style>

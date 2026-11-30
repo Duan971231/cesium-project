@@ -1,4 +1,4 @@
-# 寰图 · 三维地球工作台
+# 山海集 · 三维地球工作台
 
 基于 Vue 3、TypeScript 和 CesiumJS 的个人项目。欢迎页位于 `/`，点击「进入工作台」进入 `/globe`。
 
@@ -12,6 +12,14 @@ yarn dev
 ```
 
 打开终端显示的本地地址。开发和生产构建都会将 Cesium 的运行资源同步到 `public/cesium`。欢迎页预览图和工作台底图使用 Natural Earth II 数据，运行时无需配置 Cesium ion Token。
+
+## 文档站
+
+主站部署路径由项目根目录 `.env` 中的 `VITE_APP_BASE` 控制，默认值为 `/`。部署到子目录时，例如设置 `VITE_APP_BASE=/shanhai/`，路由、静态资源和同站文档都会使用该前缀。修改后重启开发服务，生产环境则重新构建并将产物部署到对应目录。
+
+`yarn dev` 同时启动工作台和 VitePress。首页的「查看文档」在新标签页打开 `/docs`，默认嵌入同站的 `/docs-content/`。同站部署时，将 `/docs` 交给主站的 SPA 回退规则，并将 `/docs-content/` 作为静态文件目录提供。
+
+若将文档发布到独立域名的根路径，运行 `yarn docs:build --base /`，发布 `dist/docs-content/` 中的内容。在主站构建环境中将 `VITE_DOCS_URL` 设为该站的完整地址，并确保文档站允许主站通过 iframe 嵌入。
 
 ## 扩展工具
 

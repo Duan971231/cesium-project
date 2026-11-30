@@ -1,4 +1,4 @@
-import { Cartesian3, Color, Math as CesiumMath, Viewer } from 'cesium'
+import { Cartesian2, Cartesian3, Color, Math as CesiumMath, Viewer } from 'cesium'
 import { onBeforeUnmount, onMounted, onUnmounted, type Ref, ref, shallowRef, watch } from 'vue'
 
 import { useMapControls } from '@/modules/map/useMapControls'
@@ -11,7 +11,9 @@ export function useCesiumViewer(
 ) {
   const status = ref<'loading' | 'ready' | 'error'>('loading')
   const showAtmosphere = ref(true)
-  const camera = ref({ longitude: 0, latitude: 0, altitude: 0, heading: 0 })
+  const heading = ref(0)
+  const pointerCoordinates = ref('—, —')
+  const pointerEvents = new AbortController()
   const viewer = shallowRef<Viewer | null>(null)
   const mapControls = useMapControls(viewer)
   let disposed = false
@@ -19,13 +21,7 @@ export function useCesiumViewer(
   function updateCamera() {
     const activeCamera = viewer.value?.camera
     if (!activeCamera) return
-    const position = activeCamera.positionCartographic
-    camera.value = {
-      longitude: CesiumMath.toDegrees(position.longitude),
-      latitude: CesiumMath.toDegrees(position.latitude),
-      altitude: position.height / 1000,
-      heading: CesiumMath.toDegrees(activeCamera.heading),
-    }
+    heading.value = CesiumMath.toDegrees(activeCamera.heading)
   }
 
   function resetView() {
@@ -64,6 +60,40 @@ export function useCesiumViewer(
       })
       viewer.value = instance
 
+      const { scene, camera, canvas } = instance
+      const pixel = new Cartesian2()
+      let overCanvas = false
+      function updatePointerCoordinates() {
+        if (!overCanvas) return
+        const ray = camera.getPickRay(pixel)
+        const point = ray && scene.globe.pick(ray, scene)
+        const position = point && scene.ellipsoid.cartesianToCartographic(point)
+        pointerCoordinates.value = position
+          ? [position.longitude, position.latitude]
+              .map((angle) => CesiumMath.toDegrees(angle).toFixed(5) + '°')
+              .join(', ')
+          : '—, —'
+      }
+      canvas.addEventListener(
+        'pointermove',
+        (event) => {
+          pixel.x = event.offsetX
+          pixel.y = event.offsetY
+          overCanvas = true
+          updatePointerCoordinates()
+        },
+        { signal: pointerEvents.signal },
+      )
+      canvas.addEventListener(
+        'pointerleave',
+        () => {
+          overCanvas = false
+          pointerCoordinates.value = '—, —'
+        },
+        { signal: pointerEvents.signal },
+      )
+      scene.postRender.addEventListener(updatePointerCoordinates)
+
       instance.scene.backgroundColor = Color.fromCssColorString('#080d19')
       instance.scene.globe.baseColor = Color.fromCssColorString('#203656')
       instance.camera.percentageChanged = 0.005
@@ -92,6 +122,7 @@ export function useCesiumViewer(
 
   onBeforeUnmount(() => {
     disposed = true
+    pointerEvents.abort()
   })
 
   onUnmounted(() => {
@@ -99,5 +130,14 @@ export function useCesiumViewer(
     viewer.value = null
   })
 
-  return { viewer, status, showAtmosphere, camera, resetView, zoom, ...mapControls }
+  return {
+    viewer,
+    status,
+    showAtmosphere,
+    heading,
+    pointerCoordinates,
+    resetView,
+    zoom,
+    ...mapControls,
+  }
 }

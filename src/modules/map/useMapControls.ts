@@ -31,7 +31,7 @@ export const sceneModes = ['2D', '2.5D', '3D'] as const
 export type MapSceneMode = (typeof sceneModes)[number]
 
 export function useMapControls(viewer: Ref<Viewer | null>) {
-  const baseMap = ref<(typeof baseMaps)[number]['id']>('road')
+  const baseMap = ref<(typeof baseMaps)[number]['id']>('satellite')
   const showImagery = ref(true)
   const showTerrain = ref(false)
   const terrainLoading = ref(false)

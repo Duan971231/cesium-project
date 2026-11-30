@@ -14,7 +14,8 @@ import {
 
 import { plotToolEntries } from './plotTools'
 
-const props = defineProps<{ viewer: Viewer | null }>()
+const props = defineProps<{ viewer: Viewer | null; suspended?: boolean }>()
+const emit = defineEmits<{ interaction: [active: boolean] }>()
 const state = ref<PlotState>({ mode: 'idle' })
 const defaults = ref<PlotStyle>({ ...defaultPlotStyle })
 const showStyle = ref(false)
@@ -55,13 +56,22 @@ const message = computed(() => {
 })
 
 watch(
+  () => state.value.mode !== 'idle',
+  (active) => emit('interaction', active),
+)
+
+watch(
   () => props.viewer,
   (viewer, _, cleanup) => {
     state.value = { mode: 'idle' }
     if (!viewer) return
-    const plot = new PlotController(viewer, (next) => {
-      state.value = next
-    })
+    const plot = new PlotController(
+      viewer,
+      (next) => {
+        state.value = next
+      },
+      () => !props.suspended,
+    )
     controller = plot
     cleanup(() => {
       plot.destroy()

@@ -1,0 +1,42 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "id": "service-center",
+      "properties": { "name": "游客服务中心", "类型": "服务点", "开放时间": "09:00–17:00" },
+      "geometry": { "type": "Point", "coordinates": [120.107, 30.239] }
+    },
+    {
+      "type": "Feature",
+      "id": "walking-path",
+      "properties": { "name": "园区步道", "类型": "步行路线", "路面": "铺装路面" },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [120.106, 30.233],
+          [120.112, 30.228],
+          [120.123, 30.227],
+          [120.133, 30.23]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "wetland-garden",
+      "properties": { "name": "湿地花园", "类型": "展示区", "用途": "雨水调蓄与科普" },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [120.118, 30.234],
+            [120.136, 30.235],
+            [120.134, 30.248],
+            [120.121, 30.247],
+            [120.118, 30.234]
+          ]
+        ]
+      }
+    }
+  ]
+}
