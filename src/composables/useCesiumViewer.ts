@@ -43,6 +43,8 @@ export function useCesiumViewer(
       if (!container.value || !credits.value || disposed) return
 
       const instance = new Viewer(container.value, {
+        // 允许背景图示例透过透明场景显示画布背景。
+        contextOptions: { webgl: { alpha: true } },
         animation: false,
         baseLayer: false,
         baseLayerPicker: false,

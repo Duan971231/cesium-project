@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180" role="img" aria-label="水面着色器示意图">
+  <defs>
+    <linearGradient id="lake" x2="0" y2="1"><stop stop-color="#7dd9d9"/><stop offset="1" stop-color="#084781"/></linearGradient>
+  </defs>
+  <path fill="#a9d7f2" d="M0 0h320v180H0z"/>
+  <path fill="#508b89" d="M0 70 58 30l66 39 58-19 44 17 94-47v80H0Z"/>
+  <path fill="url(#lake)" d="M0 81h320v99H0z"/>
+  <path fill="#235b52" d="M0 47 94 92 0 114ZM320 56l-110 49 110 16Z"/>
+  <path fill="none" stroke="#bcf7ff" stroke-linecap="round" stroke-width="2" d="M123 89h35m13 0h11m-79 10h24m16 3h41m-60 9h30m12 4h26m-92 8h42m16 4h18m-118 9h57m28 3h58m-91 14h42m28 7h38"/>
+  <text x="306" y="166" text-anchor="end" fill="white" font-size="14">示意图</text>
+</svg>

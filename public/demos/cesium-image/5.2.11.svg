@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180" role="img" aria-label="体积云示意图">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#175391"/><stop offset="1" stop-color="#a5dfff"/></linearGradient>
+    <linearGradient id="cloud" x2=".2" y2="1"><stop stop-color="#fff"/><stop offset=".55" stop-color="#e7effa"/><stop offset="1" stop-color="#829ab9"/></linearGradient>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h320v180H0z"/>
+  <circle cx="250" cy="42" r="19" fill="#fff3c5"/>
+  <path fill="url(#cloud)" d="M-10 128V84q22-21 52-10a42 42 0 0 1 60-22 56 56 0 0 1 107 25q32-5 45 24 52-12 76 21v40H-10Z"/>
+  <path fill="url(#cloud)" d="M0 132q30-30 70-17 44-66 101 0 42-11 62 21 46-23 87 2v42H0Z"/>
+  <text x="306" y="166" text-anchor="end" fill="#193650" font-size="14">示意图</text>
+</svg>

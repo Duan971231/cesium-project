@@ -1,13 +1,11 @@
 <script setup lang="ts">
 import { RouterLink } from 'vue-router'
-
-import AppIcon from '@/components/AppIcon.vue'
 </script>
 
 <template>
   <main class="welcome">
     <header class="brand">
-      <span class="brand-icon"><AppIcon name="globe" /></span>
+      <img src="/shanhai-logo.png" alt="" width="44" height="44" />
       <span>山海集</span>
     </header>
     <section class="cover" aria-labelledby="welcome-title">

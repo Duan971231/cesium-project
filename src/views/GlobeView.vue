@@ -120,7 +120,7 @@ function prepareScreenshotCanvas(canvas: HTMLCanvasElement) {
         aria-label="山海集 · 返回首页"
         title="返回首页"
       >
-        <AppIcon name="globe" />
+        <img src="/shanhai-logo.png" alt="" width="24" height="24" />
         <span>山海集</span>
       </RouterLink>
       <div ref="globe" class="globe-container"></div>
@@ -427,10 +427,6 @@ function prepareScreenshotCanvas(canvas: HTMLCanvasElement) {
 
 .home-link:hover {
   background: #24334e;
-}
-
-.home-link svg {
-  width: 16px;
 }
 
 .stage {

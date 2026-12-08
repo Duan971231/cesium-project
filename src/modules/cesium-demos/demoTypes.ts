@@ -1,5 +1,3 @@
-import type { Viewer } from 'cesium'
-
 export type DemoControl =
   | { type: 'button'; label: string; run: () => void | Promise<void> }
   | { type: 'switch'; label: string; value: () => boolean; change: (value: boolean) => void }
@@ -27,12 +25,3 @@ export type DemoControl =
       yUnit: string
       points: () => readonly { x: number; y: number | undefined }[]
     }
-
-export interface DemoContext {
-  viewer: Viewer
-  signal: AbortSignal
-  own: (resource: { destroy: () => void }) => void
-  report: (value: string) => void
-}
-
-export type StartDemo = (context: DemoContext) => DemoControl[] | Promise<DemoControl[]>

@@ -62,20 +62,20 @@
 
 ### Cesium 示例入口与代码索引
 
-`public/demos/reference/` 保留 `duan-blits` 的原始影像、CZML、模型、3D Tiles、贴图、天空盒和媒体文件。示例坐标、镜头和材质参数在 `dataDemos.ts`、`effectDemos.ts` 与 `referenceEffects.ts` 中可查。参考目录缺少模型节点和轨迹示例引用的两个 GLB，当前使用同库的 `car.glb`。地形分析示例继续使用本地生成的样例高程。
+在 `/globe` 打开右上角工具栏的「示例」，按编号、标题或文件名搜索。预览图按需加载。编号沿用参考目录，原目录没有第 3 类。
 
-在 `/globe` 打开「工具 → 示例」，按分类浏览带标题和预览图的卡片。预览使用参考项目的同类案例图，高程剖面使用园区样例高程。直接访问 `/globe?demo=示例ID` 会从对应示例开始，GeoJSON 的 ID 为 `geojson`。切换或停止示例以及面板卸载时，会释放该示例创建的图层、场景对象及监听。业务代码可从下表目录直接引用能力实现，示例数据和界面编排放在 `src/modules/cesium-demos/`。
+| 分类           | 数量 | 目录         |
+| -------------- | ---: | ------------ |
+| 基础           |    2 | `1_基础`     |
+| 图层           |   39 | `2_图层`     |
+| 空间分析与视频 |    8 | `4_空间分析` |
+| 特效           |   17 | `5_特效`     |
+| 材质           |   15 | `6_材质`     |
+| 可视化         |    2 | `7_可视化`   |
 
-| 能力                                                                         | 示例 ID                                                                                                   | TS 入口目录                                                 |
-| ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| 影像叠加、顺序、透明度、WMTS 接口、地形夸张、六边形网格                      | `imagery`、`terrain`、`hexGrid`                                                                           | `src/modules/map/`                                          |
-| GeoJSON 与属性、点聚合、CZML                                                 | `geojson`、`cluster`、`czml`                                                                              | `src/modules/vector/`                                       |
-| glTF 节点选取、3D Tiles 属性与样式、轨迹回放                                 | `model`、`tiles`、`trajectory`                                                                            | `src/modules/models/`                                       |
-| 三维几何、流动线、立墙、扩散、动态水面、雨雪雾、圆形扫描、火焰、视锥、天空盒 | `geometry`、`flowingLine`、`wall`、`ripple`、`water`、`weather`、`sweep`、`fire`、`frustum`、`background` | `src/modules/effects/`，基础几何在示例里直接使用 Cesium API |
-| 动态图标、GIF、视频文件与实时纹理                                            | `billboard`、`video`                                                                                      | `src/modules/media/`                                        |
-| 高程剖面、地形可视域、阈值淹没、地形开挖、日照、凸多边形交集                 | `profile`、`viewshed`、`flood`、`excavation`、`sunlight`、`intersection`                                  | `src/modules/analysis/`                                     |
+源码位于 `src/modules/cesium-demos/`。例如搜索 `2-4-2` 可定位到 `2_图层/2_4_2BoxGeometry.ts`。调用模块默认导出时传入现有 Viewer，可选传入 AbortSignal。等待返回后，保存返回的取消函数或结果对象的 cancel 方法，在切换或卸载时调用。面板由 `demoManager.ts` 统一处理取消，目录在 `demoCatalog.ts`。
 
-模型、建筑、园区图层和分析高程均使用本项目的虚构样例。接入实际 WMTS 时由调用方提供服务参数。可视域按地形高程采样，淹没按网格高程阈值统计，日照计算太阳高于地平线的时段。三者分别对应地形遮挡、静态水平面覆盖与无遮挡日照，部署时应按实际数据精度使用。GIF 文件解码取决于浏览器的 WebCodecs 支持，示例图标由本地画布生成。
+资源位于 `public/demos/`。天地图、地形服务和直播地址分别通过 `VITE_TIANDITU_TOKEN`、`VITE_DEMO_TERRAIN_URL`、`VITE_DEMO_LIVE_URL` 配置，修改后重启开发服务。直播地址需要浏览器支持播放并允许跨域。通视示例只采样地形。参考目录中两个可视化入口内容相同，因此共用叠加分析实现。
 
 ## 3. 客户场景案例
 
