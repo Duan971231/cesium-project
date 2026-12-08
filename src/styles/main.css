@@ -23,12 +23,33 @@ a {
   font: inherit;
 }
 
-button {
+.el-button:where(.app-action) {
+  height: auto;
+  margin: 0;
   border: 0;
   padding: 0;
   color: inherit;
   background: none;
   cursor: pointer;
+  font: inherit;
+  white-space: normal;
+}
+
+.app-action + .app-action {
+  margin-left: 0;
+}
+
+.app-action > span {
+  display: contents;
+}
+
+html.dark {
+  --el-color-primary: #87b6ff;
+  --el-bg-color: #142238;
+  --el-bg-color-overlay: #192b45;
+  --el-fill-color-blank: #0c1628;
+  --el-border-color: #34486a;
+  --el-text-color-regular: #dfebff;
 }
 
 button:disabled {

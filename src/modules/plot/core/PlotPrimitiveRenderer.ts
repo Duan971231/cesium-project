@@ -288,7 +288,7 @@ export class PlotPrimitiveRenderer {
             attributes: {
               show: new ShowGeometryInstanceAttribute(false),
               color: ColorGeometryInstanceAttribute.fromColor(
-                Color.fromCssColorString(style.fillColor).withAlpha(style.fillOpacity),
+                Color.fromCssColorString(style.fillColor),
               ),
             },
           }),

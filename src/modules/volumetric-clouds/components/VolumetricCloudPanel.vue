@@ -1,10 +1,18 @@
 <script setup lang="ts">
+import 'element-plus/es/components/color-picker/style/css'
+import 'element-plus/es/components/select/style/css'
+import 'element-plus/es/components/slider/style/css'
+
+import { ElButton, ElColorPicker, ElSlider } from 'element-plus'
+
+import { ElSelect } from '@/common/elementPlus'
 import FloatingPanel from '@/components/FloatingPanel.vue'
 
 import type { VolumetricCloudOptions } from '../options'
 import { cloudOptionLimits, cloudQualityPresets, defaultCloudOptions } from '../options'
 
 defineProps<{ suspended: boolean }>()
+defineEmits<{ close: [] }>()
 const options = defineModel<VolumetricCloudOptions>({ required: true })
 
 type SliderKey = keyof typeof cloudOptionLimits
@@ -73,32 +81,27 @@ function formatMultiplier(value: number) {
 function formatHeight(meters: number) {
   return `${(meters / 1000).toFixed(1)} km`
 }
-
-function updateQuality(event: Event) {
-  const quality = (event.target as HTMLSelectElement).value as VolumetricCloudOptions['quality']
-  options.value = { ...options.value, quality }
-}
-
-function updateSlider(key: SliderKey, event: Event) {
-  options.value = { ...options.value, [key]: (event.target as HTMLInputElement).valueAsNumber }
-}
-
-function updateColor(key: (typeof colors)[number]['key'], event: Event) {
-  options.value = { ...options.value, [key]: (event.target as HTMLInputElement).value }
-}
 </script>
 
 <template>
-  <FloatingPanel class="cloud-panel" title="体积云参数" side="right" icon="cloud">
+  <FloatingPanel
+    class="cloud-panel"
+    title="体积云参数"
+    side="right"
+    icon="cloud"
+    @close="$emit('close')"
+  >
     <div class="cloud-controls">
       <p v-if="suspended" role="status">切回 3D 后恢复渲染，可以继续调整参数。</p>
       <label>
         <span>渲染质量</span>
-        <select :value="options.quality" @change="updateQuality">
-          <option v-for="(quality, key) in cloudQualityPresets" :key="key" :value="key">
-            {{ quality.label }}
-          </option>
-        </select>
+        <ElSelect
+          :model-value="options.quality"
+          @change="(quality) => (options = { ...options, quality })"
+          :options="
+            Object.entries(cloudQualityPresets).map(([value, { label }]) => ({ value, label }))
+          "
+        />
       </label>
       <details v-for="group in sliderGroups" :key="group.name" :open="group.open">
         <summary>{{ group.name }}</summary>
@@ -107,29 +110,34 @@ function updateColor(key: (typeof colors)[number]['key'], event: Event) {
             <span>
               {{ slider.label }} <output>{{ slider.format(options[slider.key]) }}</output>
             </span>
-            <input
-              :value="options[slider.key]"
-              type="range"
+            <ElSlider
+              :show-tooltip="false"
+              :model-value="options[slider.key]"
               v-bind="cloudOptionLimits[slider.key]"
               :aria-label="slider.label"
               :aria-description="slider.hint"
               :aria-valuetext="slider.format(options[slider.key])"
-              @input="updateSlider(slider.key, $event)"
+              @input="(value) => (options = { ...options, [slider.key]: Number(value) })"
             />
           </label>
           <label v-for="color in group.colors" :key="color.key" class="color-control">
             <span>{{ color.label }}</span>
-            <input
-              :value="options[color.key]"
-              type="color"
-              @input="updateColor(color.key, $event)"
+            <ElColorPicker
+              :clearable="false"
+              color-format="hex"
+              :model-value="options[color.key]"
+              @change="
+                (value) => {
+                  if (value) options = { ...options, [color.key]: value }
+                }
+              "
             />
           </label>
         </div>
       </details>
-      <button type="button" class="reset-button" @click="options = { ...defaultCloudOptions }">
+      <ElButton class="app-action reset-button" @click="options = { ...defaultCloudOptions }">
         恢复默认
-      </button>
+      </ElButton>
     </div>
   </FloatingPanel>
 </template>
@@ -141,12 +149,19 @@ function updateColor(key: (typeof colors)[number]['key'], event: Event) {
 
 .cloud-panel :deep(.panel-content) {
   max-height: max(100px, calc(100dvh - 245px));
+  overflow-x: hidden;
+}
+
+.cloud-controls,
+.group-controls,
+.cloud-controls label {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .cloud-controls {
   display: grid;
   gap: 12px;
-  padding: 4px 5px;
+  padding: 4px 10px;
   color: #dbe5f6;
   font-size: 0.75rem;
 }
@@ -166,12 +181,6 @@ function updateColor(key: (typeof colors)[number]['key'], event: Event) {
   color: #a8cfff;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-}
-
-.cloud-controls input[type='range'] {
-  width: 100%;
-  margin: 0;
-  accent-color: #81b9ff;
 }
 
 .cloud-controls details {
@@ -196,17 +205,6 @@ function updateColor(key: (typeof colors)[number]['key'], event: Event) {
   align-items: center;
 }
 
-.color-control input {
-  width: 36px;
-  height: 24px;
-  border: 1px solid #34445e;
-  border-radius: 5px;
-  padding: 2px;
-  background: #17243b;
-  cursor: pointer;
-}
-
-.cloud-controls select,
 .reset-button {
   width: 100%;
   min-width: 0;

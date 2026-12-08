@@ -1,7 +1,14 @@
 <script setup lang="ts">
-import type { Viewer } from 'cesium'
-import { computed, nextTick, ref, shallowRef, useId, useTemplateRef, watch } from 'vue'
+import 'element-plus/es/components/select/style/css'
+import 'element-plus/es/components/slider/style/css'
+import 'element-plus/es/components/switch/style/css'
+import 'element-plus/es/components/upload/style/css'
 
+import type { Viewer } from 'cesium'
+import { ElButton, ElSlider, ElSwitch, ElUpload } from 'element-plus'
+import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from 'vue'
+
+import { ElSelect } from '@/common/elementPlus'
 import AppIcon from '@/components/AppIcon.vue'
 import type { MapSceneMode } from '@/modules/map/useMapControls'
 
@@ -21,7 +28,6 @@ const selection = ref(demos.some((demo) => demo.id === props.initialDemo) ? prop
 const showDetails = ref(Boolean(selection.value))
 const gallery = useTemplateRef('gallery')
 const detailTitle = useTemplateRef('detailTitle')
-const galleryTitleId = useId()
 const previews = `${import.meta.env.BASE_URL}demos/previews/`
 const attempt = ref(0)
 const active = computed(() => demos.find((demo) => demo.id === selection.value))
@@ -98,13 +104,6 @@ async function run(action: () => void | Promise<void>) {
   }
 }
 
-function selectFile(control: Extract<DemoControl, { type: 'file' }>, event: Event) {
-  const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
-  if (file) void run(() => control.change(file))
-  input.value = ''
-}
-
 async function openDemo(id: string) {
   selection.value = id
   showDetails.value = true
@@ -123,38 +122,34 @@ async function returnToGallery(stop = false) {
 
 <template>
   <section class="demo-panel" aria-label="Cesium 示例">
-    <header class="demo-header" v-if="!showDetails || !active">
-      <h2 :id="galleryTitleId">功能示例</h2>
-      <button
-        v-if="active"
-        class="current-demo"
-        type="button"
+    <header class="demo-header" v-if="active && !showDetails">
+      <ElButton
+        class="app-action current-demo"
         :aria-label="`返回 ${active.title} 的设置`"
         @click="openDemo(active.id)"
       >
         <span>{{ active.title }}</span>
         <AppIcon name="chevron" />
-      </button>
+      </ElButton>
     </header>
-    <header v-else class="demo-header">
-      <button class="back-button" type="button" @click="returnToGallery()">
+    <header v-else-if="active" class="demo-header">
+      <ElButton class="app-action back-button" @click="returnToGallery()">
         <AppIcon name="chevron" />
         返回目录
-      </button>
-      <button class="stop-button" type="button" @click="returnToGallery(true)">停止示例</button>
+      </ElButton>
+      <ElButton class="app-action stop-button" @click="returnToGallery(true)">停止示例</ElButton>
     </header>
 
-    <div v-show="!showDetails" ref="gallery" class="demo-gallery" :aria-labelledby="galleryTitleId">
+    <div v-show="!showDetails" ref="gallery" class="demo-gallery" aria-label="示例目录">
       <section v-for="group in demoCatalog" :key="group.title" class="demo-group">
         <h3>{{ group.title }}</h3>
         <div class="demo-grid">
-          <button
+          <ElButton
             v-for="demo in group.demos"
             :key="demo.id"
             :data-demo-id="demo.id"
             :aria-current="demo.id === selection ? 'true' : undefined"
-            class="demo-card"
-            type="button"
+            class="app-action demo-card"
             @click="openDemo(demo.id)"
           >
             <span class="demo-preview">
@@ -169,7 +164,7 @@ async function returnToGallery(stop = false) {
               <span v-if="demo.only3D && sceneMode !== '3D'" class="mode-label">仅 3D</span>
             </span>
             <span class="card-title">{{ demo.title }}</span>
-          </button>
+          </ElButton>
         </div>
       </section>
     </div>
@@ -184,14 +179,13 @@ async function returnToGallery(stop = false) {
 
       <div v-if="state === 'ready'" class="demo-controls">
         <template v-for="control in controls" :key="control.label">
-          <button v-if="control.type === 'button'" type="button" @click="run(control.run)">
+          <ElButton class="app-action" v-if="control.type === 'button'" @click="run(control.run)">
             {{ control.label }}
-          </button>
+          </ElButton>
           <label v-else-if="control.type === 'switch'" class="switch-control">
-            <input
-              type="checkbox"
-              :checked="control.value()"
-              @change="run(() => control.change(($event.target as HTMLInputElement).checked))"
+            <ElSwitch
+              :model-value="control.value()"
+              @change="(value) => run(() => control.change(Boolean(value)))"
             />
             {{ control.label }}
           </label>
@@ -199,30 +193,40 @@ async function returnToGallery(stop = false) {
             <span
               >{{ control.label }} <output>{{ Number(control.value().toFixed(2)) }}</output></span
             >
-            <input
-              type="range"
+            <ElSlider
+              :show-tooltip="false"
               :min="control.min"
               :max="control.max"
               :step="control.step"
-              :value="control.value()"
-              @input="run(() => control.change(($event.target as HTMLInputElement).valueAsNumber))"
+              :model-value="control.value()"
+              @input="(value) => run(() => control.change(Number(value)))"
             />
           </label>
           <label v-else-if="control.type === 'select'" class="select-label">
             <span>{{ control.label }}</span>
-            <select
-              :value="control.value()"
-              @change="run(() => control.change(($event.target as HTMLSelectElement).value))"
-            >
-              <option v-for="option in control.options" :key="option.value" :value="option.value">
-                {{ option.label }}
-              </option>
-            </select>
+            <ElSelect
+              :model-value="control.value()"
+              @change="(value) => run(() => control.change(String(value)))"
+              :options="[...control.options]"
+            />
           </label>
-          <label v-else-if="control.type === 'file'" class="select-label">
+          <div v-else-if="control.type === 'file'" class="select-label">
             <span>{{ control.label }}</span>
-            <input type="file" :accept="control.accept" @change="selectFile(control, $event)" />
-          </label>
+            <ElUpload
+              :accept="control.accept"
+              :auto-upload="false"
+              :show-file-list="false"
+              :on-change="
+                (file, files) => {
+                  files.length = 0
+                  const raw = file.raw
+                  if (raw) run(() => control.change(raw))
+                }
+              "
+            >
+              <ElButton>选择文件</ElButton>
+            </ElUpload>
+          </div>
           <DemoChart
             v-else
             :label="control.label"
@@ -234,14 +238,13 @@ async function returnToGallery(stop = false) {
       </div>
 
       <p v-if="controlError" role="alert">{{ controlError }}</p>
-      <button
+      <ElButton
         v-if="state === 'error' || state === 'ready'"
-        class="restart"
-        type="button"
+        class="app-action restart"
         @click="attempt++"
       >
         {{ state === 'error' ? '重试' : '重置示例' }}
-      </button>
+      </ElButton>
     </div>
   </section>
 </template>
@@ -416,9 +419,7 @@ h2 {
   align-items: center;
   gap: 8px;
 }
-.demo-detail select,
-.demo-detail button,
-.demo-detail input[type='file'] {
+.demo-detail button {
   min-height: 33px;
   max-width: 100%;
   border: 1px solid #3d5477;
@@ -433,11 +434,6 @@ h2 {
 }
 .demo-detail button:hover {
   background: #284669;
-}
-input {
-  min-width: 0;
-  margin: 0;
-  accent-color: #8ab8ff;
 }
 p {
   margin: 0;

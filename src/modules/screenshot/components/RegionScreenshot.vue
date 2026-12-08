@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ElButton } from 'element-plus'
 import { useTemplateRef } from 'vue'
 
 import { useRegionScreenshot } from '../useRegionScreenshot'
@@ -59,11 +60,13 @@ const {
           }}
         </div>
         <div class="screenshot-buttons">
-          <button type="button" :disabled="!selection || saving" @click="reset">取消选区</button>
-          <button type="button" @click="close">取消（Esc）</button>
-          <button class="save-button" type="button" :disabled="!canSave || saving" @click="save">
+          <ElButton class="app-action" :disabled="!selection || saving" @click="reset"
+            >取消选区</ElButton
+          >
+          <ElButton class="app-action" @click="close">取消（Esc）</ElButton>
+          <ElButton class="app-action save-button" :disabled="!canSave || saving" @click="save">
             {{ saving ? '正在保存…' : selection ? '保存选区 PNG' : '保存整张 PNG' }}
-          </button>
+          </ElButton>
         </div>
         <p v-if="error" class="screenshot-error" role="alert">{{ error }}</p>
       </div>

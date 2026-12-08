@@ -34,17 +34,15 @@ export interface PlotStyle {
   strokeColor: string
   strokeWidth: number
   fillColor: string
-  fillOpacity: number
   pointSize: number
   textColor?: string
   textSize?: number
 }
 
 export const defaultPlotStyle: Readonly<Required<PlotStyle>> = {
-  strokeColor: '#65d9ff',
+  strokeColor: 'rgba(101, 217, 255, 1)',
   strokeWidth: 3,
-  fillColor: '#65d9ff',
-  fillOpacity: 0.28,
+  fillColor: 'rgba(101, 217, 255, 0.28)',
   pointSize: 12,
   textColor: '#ffffff',
   textSize: 18,
@@ -199,7 +197,7 @@ export function createPlotGraphics(
   return {
     polyline,
     polygon: {
-      material: Color.fromCssColorString(style.fillColor).withAlpha(style.fillOpacity),
+      material: Color.fromCssColorString(style.fillColor),
       hierarchy: property(() => {
         updateGeometry()
         return fill

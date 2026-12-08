@@ -1,6 +1,13 @@
 <script setup lang="ts">
+import 'element-plus/es/components/select/style/css'
+
 import { Color, Rectangle, type Viewer } from 'cesium'
+import { ElButton } from 'element-plus'
 import { computed, ref, shallowRef, watch } from 'vue'
+
+import { ElSelect } from '@/common/elementPlus'
+import AppIcon from '@/components/AppIcon.vue'
+import { usePanelDrag } from '@/composables/usePanelDrag'
 
 import { addGeoJsonLayer } from '../addGeoJsonLayer'
 import { createFeaturePopup, type FeaturePopupSelection } from '../createFeaturePopup'
@@ -28,6 +35,21 @@ const status = ref<'waiting' | 'loading' | 'ready' | 'error'>('waiting')
 const visible = ref(true)
 const retry = ref(0)
 let popup: ReturnType<typeof createFeaturePopup> | undefined
+
+const featurePanel = ref<HTMLElement | null>(null)
+const popupPosition = ref<{ x: number; y: number }>()
+watch(selected, () => {
+  popupPosition.value = undefined
+})
+const { startDrag, moveDrag, endDrag } = usePanelDrag(
+  () => {
+    const panel = featurePanel.value
+    return panel ? { x: panel.offsetLeft - 12, y: panel.offsetTop - 12 } : undefined
+  },
+  (x, y) => {
+    popupPosition.value = { x, y }
+  },
+)
 
 const properties = computed(() => {
   const viewer = props.viewer
@@ -117,28 +139,26 @@ watch(
 
 <template>
   <section class="vector-panel" aria-label="GeoJSON 矢量图层">
-    <h2>GeoJSON 矢量图层</h2>
     <label class="sample-selector">
       数据集
-      <select v-model="sample">
-        <option v-for="(definition, key) in samples" :key="key" :value="key">
-          {{ definition.label }}
-        </option>
-      </select>
+      <ElSelect
+        v-model="sample"
+        :options="Object.entries(samples).map(([value, { label }]) => ({ value, label }))"
+      />
     </label>
     <p v-if="status === 'waiting'" role="status">等待地球就绪…</p>
     <p v-else-if="status === 'loading'" role="status">正在加载{{ samples[sample].label }}…</p>
     <template v-else-if="status === 'error'">
       <p role="status">{{ samples[sample].label }}加载失败。</p>
-      <button type="button" @click="retry++">重试</button>
+      <ElButton class="app-action" @click="retry++">重试</ElButton>
     </template>
     <template v-else>
       <p>{{ layer?.dataSource.entities.values.length }} 个图形</p>
       <div class="layer-actions">
-        <button type="button" role="switch" :aria-checked="visible" @click="toggleLayer">
+        <ElButton class="app-action" role="switch" :aria-checked="visible" @click="toggleLayer">
           显示图层
-        </button>
-        <button type="button" @click="locateSample">定位</button>
+        </ElButton>
+        <ElButton class="app-action" @click="locateSample">定位</ElButton>
       </div>
       <p v-if="visible">点击地图上的点、线或面查看属性。</p>
     </template>
@@ -146,17 +166,31 @@ watch(
 
   <Teleport v-if="viewer && selected" :to="viewer.container">
     <aside
+      ref="featurePanel"
       class="feature-popup"
       aria-label="要素属性"
       :style="{
-        '--click-x': `${selected.position.x}px`,
-        '--click-y': `${selected.position.y}px`,
+        '--click-x': `${popupPosition?.x ?? selected.position.x}px`,
+        '--click-y': `${popupPosition?.y ?? selected.position.y}px`,
       }"
       @keydown.esc.stop="popup?.clear()"
     >
       <header>
-        <h3>{{ selected.entity.name || '要素属性' }}</h3>
-        <button type="button" @click="popup?.clear()">关闭</button>
+        <h3
+          title="拖动要素属性"
+          @pointerdown="startDrag"
+          @pointermove="moveDrag"
+          @lostpointercapture="endDrag"
+        >
+          {{ selected.entity.name || '要素属性' }}
+        </h3>
+        <ElButton
+          class="app-action close-feature"
+          title="关闭要素属性"
+          aria-label="关闭要素属性"
+          @click="popup?.clear()"
+          ><AppIcon name="close"
+        /></ElButton>
       </header>
       <dl v-if="properties.length">
         <template v-for="property in properties" :key="property.key">
@@ -176,7 +210,6 @@ watch(
   font-size: 0.8rem;
 }
 
-h2,
 h3,
 p,
 dl,
@@ -184,7 +217,6 @@ dd {
   margin: 0;
 }
 
-h2,
 h3 {
   font-size: 0.9rem;
 }
@@ -205,14 +237,6 @@ p {
   display: grid;
   gap: 4px;
   margin-top: 10px;
-}
-
-.sample-selector select {
-  padding: 6px 8px;
-  border: 1px solid #3b5375;
-  border-radius: 6px;
-  background: #172942;
-  color: #dbe9ff;
 }
 
 button {
@@ -244,6 +268,20 @@ button[aria-checked='true'] {
   background: #111c30f5;
   box-shadow: 0 8px 24px #01040c70;
   overflow-wrap: anywhere;
+}
+
+h3 {
+  flex: 1;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.close-feature {
+  width: 26px;
+  height: 26px;
+}
+.close-feature svg {
+  width: 16px;
 }
 
 header {

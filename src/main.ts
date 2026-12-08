@@ -1,3 +1,5 @@
+import 'element-plus/es/components/button/style/css'
+import 'element-plus/theme-chalk/dark/css-vars.css'
 import './styles/main.css'
 
 import { createPinia } from 'pinia'

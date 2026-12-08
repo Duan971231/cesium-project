@@ -42,7 +42,6 @@ export type PlotState =
       text: string
     }
   | { mode: 'editing'; type: PlotType; style: Readonly<PlotStyle>; text: string }
-  | { mode: 'deleting' }
 
 const samePoint = (a: Cartesian3, b: Cartesian3) => Cartesian3.equalsEpsilon(a, b, 0, 0.01)
 const hasContent = (plot: PlotFeature) => plot.type !== 'text' || plot.text.trim().length > 0
@@ -60,7 +59,6 @@ export class PlotController {
   private preview: Cartesian3[] | undefined
   private lastFreehandPosition: Cartesian2 | undefined
   private rejectedPoint = false
-  private deleting = false
   private drag: { index: number; cameraInputsEnabled: boolean } | undefined
 
   constructor(
@@ -75,8 +73,7 @@ export class PlotController {
     this.handler.setInputAction(this.onMove, ScreenSpaceEventType.MOUSE_MOVE)
     this.handler.setInputAction(this.endDrag, ScreenSpaceEventType.LEFT_UP)
     this.handler.setInputAction(() => {
-      if (this.deleting) this.stop()
-      else this.finish()
+      this.finish()
     }, ScreenSpaceEventType.RIGHT_CLICK)
     viewer.canvas.addEventListener('pointercancel', this.endDrag)
     viewer.canvas.ownerDocument.addEventListener('keydown', this.onKeyDown)
@@ -123,9 +120,14 @@ export class PlotController {
     this.publishState()
   }
 
-  startDeleting() {
-    this.clearInteraction()
-    this.deleting = true
+  deleteSelected() {
+    const plot = this.selected
+    if (!plot) return
+    this.clearInteraction(false)
+    this.plots.delete(plot.id)
+    this.renderer.remove(plot.id)
+    this.removeEntity(plot)
+    this.viewer.scene.requestRender()
     this.publishState()
   }
 
@@ -196,7 +198,6 @@ export class PlotController {
     this.preview = undefined
     this.lastFreehandPosition = undefined
     this.rejectedPoint = false
-    this.deleting = false
     if (selected && completeSelection) {
       if (!hasContent(selected)) selected.text = this.textBeforeEditing
       this.completePlot(selected)
@@ -222,7 +223,7 @@ export class PlotController {
       const { type, style, text } = this.selected
       this.onStateChange({ mode: 'editing', type, style, text })
     } else {
-      this.onStateChange({ mode: this.deleting ? 'deleting' : 'idle' })
+      this.onStateChange({ mode: 'idle' })
     }
     this.viewer.scene.requestRender()
   }
@@ -314,15 +315,6 @@ export class PlotController {
     const picked = this.pickedId(position)
     if (picked instanceof Entity && this.handles.includes(picked)) return
     const plot = this.pickOverlappingPlot(position, this.findPickedPlot(picked))
-    if (this.deleting) {
-      if (plot) {
-        this.plots.delete(plot.id)
-        this.renderer.remove(plot.id)
-        this.removeEntity(plot)
-        this.viewer.scene.requestRender()
-      }
-      return
-    }
     if (plot === this.selected) return
 
     this.clearInteraction()
@@ -413,7 +405,7 @@ export class PlotController {
       !event.defaultPrevented &&
       !event.isComposing &&
       event.key === 'Escape' &&
-      (this.draft || this.selected || this.deleting)
+      (this.draft || this.selected)
     ) {
       this.stop()
     }

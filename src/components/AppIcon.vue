@@ -1,5 +1,11 @@
 <script setup lang="ts">
 const paths = {
+  toolbar: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
+  fps: 'M3 19V5m0 14h18M6 14l4-5 4 3 6-8',
+  vector: 'M6 6h12v12H6zM3 3h6v6H3zM15 15h6v6h-6z',
+  close: 'M5 5l14 14M19 5 5 19',
+  check: 'm4 12 5 5L20 6',
+  undo: 'm9 5-6 6 6 6M3 11h11a6 6 0 0 1 6 6v2',
   globe:
     'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM3 12h18M12 3c2.2 2.4 3.25 5.4 3.25 9s-1.05 6.6-3.25 9c-2.2-2.4-3.25-5.4-3.25-9s1.05-6.6 3.25-9Z',
   home: 'm3 10 9-7 9 7v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Zm6 11v-7h6v7',

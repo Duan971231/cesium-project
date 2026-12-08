@@ -1,8 +1,15 @@
 <script setup lang="ts">
+import 'element-plus/es/components/color-picker/style/css'
+import 'element-plus/es/components/input/style/css'
+import 'element-plus/es/components/slider/style/css'
+
 import type { Viewer } from 'cesium'
-import { computed, nextTick, ref, watch } from 'vue'
+import { ElButton, ElColorPicker, ElInput, ElSlider } from 'element-plus'
+import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 
 import AppIcon from '@/components/AppIcon.vue'
+import FloatingPanel from '@/components/FloatingPanel.vue'
+import { usePanelDrag } from '@/composables/usePanelDrag'
 import {
   defaultPlotStyle,
   PlotController,
@@ -14,50 +21,60 @@ import {
 
 import { plotToolEntries } from './plotTools'
 
-const props = defineProps<{ viewer: Viewer | null; suspended?: boolean }>()
-const emit = defineEmits<{ interaction: [active: boolean] }>()
+const props = defineProps<{ viewer: Viewer | null; open: boolean }>()
+defineEmits<{ close: [] }>()
 const state = ref<PlotState>({ mode: 'idle' })
 const defaults = ref<PlotStyle>({ ...defaultPlotStyle })
-const showStyle = ref(false)
-const textInput = ref<HTMLTextAreaElement | null>(null)
+const textInput = ref<InstanceType<typeof ElInput> | null>(null)
 let controller: PlotController | undefined
+const styleButton = ref<InstanceType<typeof ElButton> | null>(null)
+const popup = ref<HTMLElement | null>(null)
+
+function placePopup(x: number, y: number) {
+  const panel = popup.value
+  if (!panel) return
+  panel.style.left = Math.max(4, Math.min(x, window.innerWidth - panel.offsetWidth - 4)) + 'px'
+  panel.style.top = Math.max(4, Math.min(y, window.innerHeight - panel.offsetHeight - 4)) + 'px'
+}
+
+function alignPopup() {
+  const panel = popup.value
+  const button = styleButton.value?.$el as HTMLElement | undefined
+  if (!panel || !button || !panel.matches(':popover-open')) {
+    window.removeEventListener('resize', alignPopup)
+    return
+  }
+  const anchor = button.getBoundingClientRect()
+  const bar = button.closest('aside')?.getBoundingClientRect() ?? anchor
+  const right = bar.right + 8
+  const left = bar.left - panel.offsetWidth - 8
+  if (right + panel.offsetWidth <= window.innerWidth - 4) placePopup(right, anchor.top)
+  else if (left >= 4) placePopup(left, anchor.top)
+  else placePopup(anchor.left, anchor.bottom + 8)
+  window.addEventListener('resize', alignPopup)
+}
+
+onUnmounted(() => window.removeEventListener('resize', alignPopup))
+
+const { startDrag, moveDrag, endDrag } = usePanelDrag(
+  () => popup.value?.getBoundingClientRect(),
+  placePopup,
+)
 
 const activeType = computed(() => ('type' in state.value ? state.value.type : undefined))
 const style = computed(() => ('style' in state.value ? state.value.style : defaults.value))
 const shapeKind = computed(() => activeType.value && plotShapes[activeType.value].kind)
-const activeTool = computed(() => plotToolEntries.find(([type]) => type === activeType.value)?.[1])
 const plotText = computed({
   get: () => ('text' in state.value ? state.value.text : ''),
   set: (text) => controller?.updateText(text),
 })
-const emptyText = computed(() => shapeKind.value === 'text' && !plotText.value.trim())
-const message = computed(() => {
-  if (!props.viewer) return '地球就绪后可开始标绘。'
-  if (state.value.mode === 'deleting') return '点击图形删除。按 Esc 或右键退出。'
-  if (shapeKind.value === 'text') {
-    if (emptyText.value) return '请输入文本内容。'
-    return state.value.mode === 'editing'
-      ? '可修改文本，或拖动白色控制点移动位置。'
-      : '单击地图放置文本。'
-  }
-  if (state.value.mode === 'editing') return '拖动白色控制点修改图形。'
-  if (state.value.mode === 'idle') return '选择图形开始绘制，点击已有图形可编辑。'
-
-  const { input, minimumPoints } = plotShapes[state.value.type]
-  const hint = activeTool.value?.hint
-  if (state.value.invalid) {
-    return input === 'fixed'
-      ? '这些点无法形成有效图形，请重新选择最后一个点。'
-      : '当前轮廓无效，请撤回控制点后重画。'
-  }
-  if (input === 'freehand') return '单击起点，移动鼠标描绘，再单击或右键结束。'
-  if (input === 'fixed') return hint ?? `在地球表面选择 ${minimumPoints} 个点。`
-  return `${hint ?? `至少选择 ${minimumPoints} 个点。`}右键或点「完成」结束。`
-})
-
 watch(
-  () => state.value.mode !== 'idle',
-  (active) => emit('interaction', active),
+  () => props.open,
+  (open) => {
+    if (open) return
+    if (popup.value?.matches(':popover-open')) popup.value.hidePopover()
+    controller?.stop()
+  },
 )
 
 watch(
@@ -70,7 +87,7 @@ watch(
       (next) => {
         state.value = next
       },
-      () => !props.suspended,
+      () => props.open,
     )
     controller = plot
     cleanup(() => {
@@ -91,220 +108,223 @@ function updateStyle<K extends keyof PlotStyle>(key: K, value: PlotStyle[K]) {
   if ('style' in state.value) controller?.updateStyle(change)
   else defaults.value = { ...defaults.value, ...change }
 }
-
-function readValue(event: Event) {
-  return (event.target as HTMLInputElement).value
-}
-
-function readNumber(event: Event) {
-  return (event.target as HTMLInputElement).valueAsNumber
-}
-
-function toggleDelete() {
-  if (state.value.mode === 'deleting') controller?.stop()
-  else controller?.startDeleting()
-}
 </script>
 
 <template>
-  <div class="plot-panel">
-    <div class="panel-head">
-      <h2>标绘</h2>
+  <FloatingPanel
+    class="plot-window"
+    title="标绘"
+    side="right"
+    icon="draw"
+    :hidden="!open"
+    @close="$emit('close')"
+  >
+    <template #actions>
       <div class="panel-actions">
-        <button type="button" :aria-expanded="showStyle" @click="showStyle = !showStyle">
+        <ElButton
+          class="app-action"
+          ref="styleButton"
+          popovertarget="plot-style"
+          title="样式"
+          aria-label="样式"
+        >
           <AppIcon name="tools" />
-          样式
-        </button>
-        <button
-          type="button"
-          class="delete-tool"
-          :aria-pressed="state.mode === 'deleting'"
-          :disabled="!viewer"
-          @click="toggleDelete"
+        </ElButton>
+        <template v-if="state.mode === 'drawing'">
+          <ElButton class="app-action" title="取消" aria-label="取消" @click="controller?.stop()">
+            <AppIcon name="close" />
+          </ElButton>
+          <ElButton
+            class="app-action"
+            v-if="plotShapes[state.type].input !== 'fixed'"
+            title="完成"
+            aria-label="完成"
+            :disabled="!state.canFinish"
+            @click="controller?.finish()"
+          >
+            <AppIcon name="check" />
+          </ElButton>
+          <ElButton
+            class="app-action"
+            title="撤回上一点"
+            aria-label="撤回上一点"
+            :disabled="!state.pointCount"
+            @click="controller?.undoLastPoint()"
+          >
+            <AppIcon name="undo" />
+          </ElButton>
+        </template>
+        <ElButton
+          v-if="state.mode === 'editing'"
+          class="app-action delete-tool"
+          title="删除"
+          aria-label="删除"
+          @click="controller?.deleteSelected()"
         >
           <AppIcon name="trash" />
-          删除
-        </button>
+        </ElButton>
+      </div>
+    </template>
+    <div class="plot-panel">
+      <label v-if="shapeKind === 'text'" class="plot-text">
+        文本内容
+        <ElInput ref="textInput" v-model="plotText" type="textarea" :rows="2" />
+      </label>
+
+      <div
+        id="plot-style"
+        ref="popup"
+        popover="auto"
+        aria-label="标绘样式"
+        @toggle="alignPopup"
+        @keydown.esc.stop
+      >
+        <div
+          class="style-handle"
+          title="拖动样式面板"
+          @pointerdown="startDrag"
+          @pointermove="moveDrag"
+          @lostpointercapture="endDrag"
+        >
+          <AppIcon name="grip" />
+          标绘样式
+        </div>
+        <fieldset v-if="shapeKind === 'text'" class="style-fields">
+          <legend>文本样式</legend>
+          <label>
+            字体颜色
+            <ElColorPicker
+              v-if="popup"
+              :clearable="false"
+              color-format="hex"
+              :append-to="popup"
+              :model-value="style.textColor ?? defaultPlotStyle.textColor"
+              @change="(value) => value && updateStyle('textColor', value)"
+            />
+          </label>
+          <label>
+            字号
+            <ElSlider
+              :show-tooltip="false"
+              :min="10"
+              :max="48"
+              :model-value="style.textSize ?? defaultPlotStyle.textSize"
+              @input="updateStyle('textSize', Number($event))"
+            />
+          </label>
+        </fieldset>
+        <fieldset v-else class="style-fields">
+          <legend>
+            {{
+              state.mode === 'editing'
+                ? '选中图形'
+                : state.mode === 'drawing'
+                  ? '当前图形'
+                  : '新图形样式'
+            }}
+          </legend>
+          <div class="color-field">
+            {{ shapeKind === 'point' ? '点颜色' : '线条颜色'
+            }}<ElColorPicker
+              v-if="popup"
+              show-alpha
+              color-format="rgb"
+              :clearable="false"
+              :append-to="popup"
+              size="small"
+              :model-value="style.strokeColor"
+              :aria-label="shapeKind === 'point' ? '点颜色' : '线条颜色'"
+              @change="(value) => value && updateStyle('strokeColor', value)"
+            />
+          </div>
+          <label v-if="shapeKind !== 'point'"
+            >线宽
+            <ElSlider
+              :show-tooltip="false"
+              :min="1"
+              :max="16"
+              :model-value="style.strokeWidth"
+              @input="updateStyle('strokeWidth', Number($event))"
+            />
+            <output>{{ style.strokeWidth }} px</output>
+          </label>
+          <div class="color-field" v-if="!shapeKind || shapeKind === 'area'">
+            填充颜色<ElColorPicker
+              v-if="popup"
+              show-alpha
+              color-format="rgb"
+              :clearable="false"
+              :append-to="popup"
+              size="small"
+              :model-value="style.fillColor"
+              aria-label="填充颜色"
+              @change="(value) => value && updateStyle('fillColor', value)"
+            />
+          </div>
+          <label v-if="!shapeKind || shapeKind === 'point'"
+            >点大小
+            <ElSlider
+              :show-tooltip="false"
+              :min="4"
+              :max="36"
+              :model-value="style.pointSize"
+              @input="updateStyle('pointSize', Number($event))"
+            />
+            <output>{{ style.pointSize }} px</output>
+          </label>
+        </fieldset>
+      </div>
+
+      <div class="shape-tools" role="group" aria-label="标绘图形">
+        <ElButton
+          class="app-action"
+          v-for="[type, tool] in plotToolEntries"
+          :key="type"
+          :aria-label="`绘制${tool.label}`"
+          :aria-pressed="activeType === type"
+          :disabled="!viewer"
+          @click="selectTool(type)"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path
+              :d="tool.path"
+              :fill="tool.filled ? 'currentColor' : 'none'"
+              :fill-opacity="type === 'point' ? 1 : 0.24"
+            />
+          </svg>
+          <span>{{ tool.label }}</span>
+        </ElButton>
       </div>
     </div>
-
-    <label v-if="shapeKind === 'text'" class="plot-text">
-      文本内容
-      <textarea ref="textInput" v-model="plotText" rows="2" />
-    </label>
-
-    <fieldset v-if="showStyle && shapeKind === 'text'" class="style-fields">
-      <legend>文本样式</legend>
-      <label>
-        字体颜色
-        <input
-          type="color"
-          :value="style.textColor ?? defaultPlotStyle.textColor"
-          @input="updateStyle('textColor', readValue($event))"
-        />
-      </label>
-      <label>
-        字号
-        <input
-          type="range"
-          min="10"
-          max="48"
-          :value="style.textSize ?? defaultPlotStyle.textSize"
-          @input="updateStyle('textSize', readNumber($event))"
-        />
-      </label>
-    </fieldset>
-    <fieldset v-else-if="showStyle" class="style-fields" :disabled="state.mode === 'deleting'">
-      <legend>
-        {{
-          state.mode === 'editing'
-            ? '选中图形'
-            : state.mode === 'drawing'
-              ? '当前图形'
-              : '新图形样式'
-        }}
-      </legend>
-      <label
-        >{{ shapeKind === 'point' ? '点颜色' : '线条颜色' }}
-        <input
-          type="color"
-          :value="style.strokeColor"
-          @input="updateStyle('strokeColor', readValue($event))"
-        />
-      </label>
-      <label v-if="shapeKind !== 'point'"
-        >线宽
-        <input
-          type="range"
-          min="1"
-          max="16"
-          :value="style.strokeWidth"
-          @input="updateStyle('strokeWidth', readNumber($event))"
-        />
-        <output>{{ style.strokeWidth }} px</output>
-      </label>
-      <label v-if="!shapeKind || shapeKind === 'area'"
-        >填充颜色
-        <input
-          type="color"
-          :value="style.fillColor"
-          @input="updateStyle('fillColor', readValue($event))"
-        />
-      </label>
-      <label v-if="!shapeKind || shapeKind === 'area'"
-        >填充不透明度
-        <input
-          type="range"
-          min="0"
-          max="1"
-          step="0.01"
-          :value="style.fillOpacity"
-          @input="updateStyle('fillOpacity', readNumber($event))"
-        />
-        <output>{{ Math.round(style.fillOpacity * 100) }}%</output>
-      </label>
-      <label v-if="!shapeKind || shapeKind === 'point'"
-        >点大小
-        <input
-          type="range"
-          min="4"
-          max="36"
-          :value="style.pointSize"
-          @input="updateStyle('pointSize', readNumber($event))"
-        />
-        <output>{{ style.pointSize }} px</output>
-      </label>
-    </fieldset>
-
-    <div class="shape-tools" role="group" aria-label="标绘图形">
-      <button
-        v-for="[type, tool] in plotToolEntries"
-        :key="type"
-        type="button"
-        :aria-label="`绘制${tool.label}`"
-        :aria-pressed="activeType === type"
-        :disabled="!viewer"
-        @click="selectTool(type)"
-      >
-        <svg
-          viewBox="0 0 24 24"
-          aria-hidden="true"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.5"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        >
-          <path
-            :d="tool.path"
-            :fill="tool.filled ? 'currentColor' : 'none'"
-            :fill-opacity="type === 'point' ? 1 : 0.24"
-          />
-        </svg>
-        <span>{{ tool.label }}</span>
-      </button>
-    </div>
-
-    <p class="plot-hint" role="status">{{ message }}</p>
-    <div v-if="state.mode !== 'idle'" class="plot-actions">
-      <button
-        v-if="state.mode === 'drawing' || state.mode === 'deleting'"
-        type="button"
-        @click="controller?.stop()"
-      >
-        {{ state.mode === 'deleting' ? '退出删除' : '取消' }}
-      </button>
-      <button
-        v-if="state.mode === 'drawing' && state.pointCount > 0"
-        type="button"
-        @click="controller?.undoLastPoint()"
-      >
-        撤回上一点
-      </button>
-      <button
-        v-if="state.mode === 'drawing' && plotShapes[state.type].input !== 'fixed'"
-        type="button"
-        :disabled="!state.canFinish"
-        @click="controller?.finish()"
-      >
-        完成
-      </button>
-      <button
-        v-else-if="state.mode === 'editing'"
-        type="button"
-        :disabled="emptyText"
-        @click="controller?.finish()"
-      >
-        完成编辑
-      </button>
-    </div>
-  </div>
+  </FloatingPanel>
 </template>
 
 <style scoped>
+.plot-window {
+  width: min(332px, calc(100vw - 20px));
+}
+
 .plot-panel {
   display: grid;
   gap: 10px;
-  padding: 12px;
+  padding: 4px;
 }
 
-.panel-head,
-.panel-actions,
-.plot-actions {
+.panel-actions {
   display: flex;
   align-items: center;
   gap: 6px;
 }
 
-.panel-head {
-  justify-content: space-between;
-}
-
-.panel-head h2 {
-  margin: 0;
-  font-size: 0.9rem;
-}
-
+.panel-actions button,
 .plot-panel button {
   display: inline-flex;
   min-height: 32px;
@@ -318,6 +338,7 @@ function toggleDelete() {
   font-size: 0.78rem;
 }
 
+.panel-actions button:enabled:hover,
 .plot-panel button:enabled:hover,
 .plot-panel button[aria-pressed='true'],
 .plot-panel button[aria-expanded='true'] {
@@ -325,14 +346,26 @@ function toggleDelete() {
   background: #263c5e;
 }
 
+.panel-actions button:disabled,
 .plot-panel button:disabled {
   opacity: 0.55;
 }
 
-.plot-panel .delete-tool[aria-pressed='true'] {
+.panel-actions .delete-tool {
   border-color: #c66b82;
   background: #4b2536;
   color: #ffd6df;
+}
+
+.panel-actions {
+  gap: 3px;
+  margin-right: 4px;
+}
+
+.panel-actions button {
+  min-height: 28px;
+  width: 28px;
+  padding: 0;
 }
 
 .panel-actions svg {
@@ -366,6 +399,8 @@ function toggleDelete() {
 }
 
 .style-fields {
+  max-height: 65vh;
+  overflow: auto;
   display: grid;
   min-width: 0;
   margin: 0;
@@ -383,20 +418,16 @@ function toggleDelete() {
   gap: 5px;
 }
 
-.style-fields input {
-  width: 70px;
+.style-fields .el-slider {
+  width: 90px;
   margin-left: auto;
-  accent-color: #87b6ff;
 }
-
-.style-fields input[type='color'] {
-  width: 32px;
-  height: 23px;
-  padding: 0;
-  border: 0;
-  background: transparent;
+.color-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 30px;
 }
-
 .style-fields output {
   min-width: 2.75rem;
   text-align: right;
@@ -409,31 +440,37 @@ function toggleDelete() {
   font-size: 0.78rem;
 }
 
-.plot-text textarea {
-  width: 100%;
-  resize: vertical;
-  border: 1px solid #34486a;
-  border-radius: 7px;
-  padding: 6px 8px;
-  background: #0c1628;
-  color: #dfebff;
-  font: inherit;
-  line-height: 1.45;
-}
-
-.plot-text textarea:focus-visible {
-  outline: 2px solid #6b9de6;
-  outline-offset: -1px;
-}
-
-.plot-hint {
+.plot-panel [popover] {
+  position: fixed;
+  inset: auto;
   margin: 0;
-  color: #bbcae1;
-  font-size: 0.78rem;
-  line-height: 1.5;
+  box-sizing: border-box;
+  width: min(260px, 90vw);
+  overflow: visible;
+  padding: 10px;
+  border: 1px solid #34486a;
+  border-radius: 8px;
+  background: #142238;
+  box-shadow: 0 6px 24px #0005;
 }
 
-.plot-actions {
-  justify-content: flex-end;
+.style-handle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-bottom: 8px;
+  color: #dfebff;
+  font-size: 0.85rem;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.style-handle:active {
+  cursor: grabbing;
+}
+
+.style-handle svg {
+  width: 18px;
 }
 </style>

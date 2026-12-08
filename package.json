@@ -30,6 +30,7 @@
   },
   "dependencies": {
     "cesium": "1.144.0",
+    "element-plus": "^2.14.9",
     "mitt": "^3.0.1",
     "pinia": "^4.0.2",
     "vue": "^3.5.40",

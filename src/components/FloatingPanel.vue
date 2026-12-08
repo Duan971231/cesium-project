@@ -1,19 +1,31 @@
+<script lang="ts">
+let topPanel = 0
+</script>
+
 <script setup lang="ts">
+import { ElButton } from 'element-plus'
 import { onMounted, onUnmounted, ref, useId, useTemplateRef, watch } from 'vue'
 
 import AppIcon from '@/components/AppIcon.vue'
+import { usePanelDrag } from '@/composables/usePanelDrag'
 
 const props = defineProps<{
   title: string
   side: 'left' | 'right'
-  icon: 'draw' | 'layers' | 'cloud'
+  icon: 'draw' | 'layers' | 'cloud' | 'wind' | 'globe' | 'vector' | 'tools'
+  hidden?: boolean
 }>()
+
+defineEmits<{ close: [] }>()
+const zIndex = ref(0)
+function raise() {
+  zIndex.value = ++topPanel
+}
 
 const panel = useTemplateRef('panel')
 const contentId = useId()
 const collapsed = ref(false)
 const offset = ref({ x: 0, y: 0 })
-let drag: { id: number; x: number; y: number } | undefined
 
 function constrain(x: number, y: number) {
   const element = panel.value
@@ -32,25 +44,15 @@ function constrain(x: number, y: number) {
   }
 }
 
-function startDrag(event: PointerEvent) {
-  if (event.button !== 0 || drag) return
-  const handle = event.currentTarget as HTMLElement
-  handle.setPointerCapture(event.pointerId)
-  drag = {
-    id: event.pointerId,
-    x: event.clientX - offset.value.x,
-    y: event.clientY - offset.value.y,
-  }
-}
+const { startDrag, moveDrag, endDrag } = usePanelDrag(() => offset.value, constrain)
 
-function moveDrag(event: PointerEvent) {
-  if (drag?.id !== event.pointerId) return
-  constrain(event.clientX - drag.x, event.clientY - drag.y)
-}
-
-function endDrag(event: PointerEvent) {
-  if (drag?.id === event.pointerId) drag = undefined
-}
+watch(
+  () => props.hidden,
+  (hidden) => {
+    if (!hidden) raise()
+  },
+  { immediate: true },
+)
 
 function resetPosition() {
   offset.value = { x: 0, y: 0 }
@@ -64,10 +66,13 @@ onUnmounted(() => window.removeEventListener('resize', resetPosition))
 <template>
   <aside
     ref="panel"
+    v-show="!hidden"
+    @pointerdown.capture="raise"
+    @focusin="raise"
     class="floating-panel"
     :class="`panel-${props.side}`"
     :aria-label="title"
-    :style="{ transform: `translate(${offset.x}px, ${offset.y}px)` }"
+    :style="{ zIndex, transform: `translate(${offset.x}px, ${offset.y}px)` }"
   >
     <header>
       <div
@@ -82,16 +87,24 @@ onUnmounted(() => window.removeEventListener('resize', resetPosition))
         <AppIcon :name="icon" class="section-icon" />
         <h2>{{ title }}</h2>
       </div>
-      <button
-        type="button"
-        class="collapse-button"
+      <slot name="actions" />
+      <ElButton
+        class="app-action collapse-button"
         :aria-label="`${collapsed ? '展开' : '收起'}${title}`"
         :aria-controls="contentId"
         :aria-expanded="!collapsed"
         @click="collapsed = !collapsed"
       >
         <AppIcon name="chevron" :class="{ collapsed }" />
-      </button>
+      </ElButton>
+      <ElButton
+        class="app-action collapse-button close-button"
+        :title="`关闭${title}`"
+        :aria-label="`关闭${title}`"
+        @click="$emit('close')"
+      >
+        <AppIcon name="close" />
+      </ElButton>
     </header>
     <div v-show="!collapsed" :id="contentId" class="panel-content">
       <slot />
@@ -111,11 +124,6 @@ onUnmounted(() => window.removeEventListener('resize', resetPosition))
   box-shadow: 0 8px 28px #01040c66;
   backdrop-filter: blur(18px);
   pointer-events: auto;
-}
-
-.floating-panel:focus-within,
-.floating-panel:has(.drag-handle:active) {
-  z-index: 1;
 }
 
 .panel-left {
@@ -182,6 +190,15 @@ h2 {
 .collapse-button svg {
   width: 16px;
   transform: rotate(180deg);
+}
+
+.close-button:hover {
+  color: #ffb6bf;
+  background: #512433;
+}
+
+.close-button svg {
+  transform: none;
 }
 
 .collapse-button svg.collapsed {

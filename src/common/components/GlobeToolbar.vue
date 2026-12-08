@@ -1,241 +1,146 @@
 <script setup lang="ts">
+import 'element-plus/es/components/tooltip/style/css'
+
+import { ElButton, ElTooltip } from 'element-plus'
 import { ref, useId } from 'vue'
 
 import AppIcon from '@/components/AppIcon.vue'
 
-type ToolPanel = 'plot' | 'vector' | 'demos'
-const props = defineProps<{ plotActive?: boolean; initialPanel?: 'vector' | 'demos' | undefined }>()
-const slots = defineSlots<{
-  launcher?: () => unknown
-  plot?: (props: { suspended: boolean }) => unknown
-  vector?: () => unknown
-  demos?: () => unknown
-}>()
-const emit = defineEmits<{ screenshot: [] }>()
+const tools = [
+  { key: 'layers', icon: 'layers', label: '图层' },
+  { key: 'plot', icon: 'draw', label: '标绘' },
+  { key: 'vector', icon: 'vector', label: '矢量' },
+  { key: 'demos', icon: 'globe', label: '示例' },
+  { key: 'screenshot', icon: 'camera', label: '截图' },
+  { key: 'settings', icon: 'tools', label: '工具栏设置' },
+] as const
 
-const expanded = defineModel<boolean>('expanded', { required: true })
-const activePanel = ref<ToolPanel | null>(props.initialPanel ?? null)
+type Tool = (typeof tools)[number]['key']
+const props = defineProps<{ active: Record<Tool, boolean> }>()
+defineEmits<{ toggle: [tool: Tool] }>()
+const expanded = ref(props.active.vector || props.active.demos)
 const actionsId = useId()
-const plotId = useId()
-const vectorId = useId()
-const demosId = useId()
-
-function toggleToolbar() {
-  expanded.value = !expanded.value
-  if (!expanded.value && activePanel.value !== 'plot') activePanel.value = null
-}
-
-function togglePanel(panel: ToolPanel) {
-  activePanel.value = activePanel.value === panel ? null : panel
-}
 </script>
 
 <template>
   <section class="globe-toolbar" aria-label="地图工具">
-    <slot name="launcher" />
-    <button
-      class="tool-launcher"
-      type="button"
-      :aria-expanded="expanded"
-      :aria-controls="actionsId"
-      @click="toggleToolbar"
+    <div
+      :id="actionsId"
+      class="action-strip"
+      :class="{ expanded }"
+      :inert="!expanded"
+      :aria-hidden="!expanded"
+      :style="{ '--count': tools.length }"
     >
-      <AppIcon name="tools" />
-      工具
-    </button>
-
-    <Transition name="slide-left">
-      <div v-show="expanded" :id="actionsId" class="tool-actions">
-        <button
-          class="tool-action"
-          type="button"
-          :aria-expanded="activePanel === 'plot'"
-          :aria-controls="plotId"
-          @click="togglePanel('plot')"
+      <div class="actions">
+        <ElTooltip
+          v-for="tool in tools"
+          :key="tool.key"
+          :content="tool.label"
+          placement="bottom"
+          :show-after="150"
+          :hide-after="0"
         >
-          <AppIcon name="draw" />
-          标绘
-        </button>
-        <button
-          v-if="slots.vector"
-          class="tool-action"
-          type="button"
-          :aria-expanded="activePanel === 'vector'"
-          :aria-controls="vectorId"
-          :disabled="plotActive"
-          :title="plotActive ? '结束当前标绘操作后可打开矢量图层' : undefined"
-          @click="togglePanel('vector')"
-        >
-          <AppIcon name="layers" />
-          矢量
-        </button>
-        <button
-          v-if="slots.demos"
-          class="tool-action"
-          type="button"
-          :aria-expanded="activePanel === 'demos'"
-          :aria-controls="demosId"
-          :disabled="plotActive"
-          :title="plotActive ? '结束当前标绘操作后可打开示例' : undefined"
-          @click="togglePanel('demos')"
-        >
-          <AppIcon name="globe" />
-          示例
-        </button>
-        <button
-          class="tool-action"
-          type="button"
-          title="截取当前网页，包含工具栏、面板和地图"
-          @click="emit('screenshot')"
-        >
-          <AppIcon name="camera" />
-          截图
-        </button>
+          <ElButton
+            class="app-action action"
+            :aria-label="tool.label"
+            :aria-pressed="tool.key !== 'screenshot' ? active[tool.key] : undefined"
+            @click="$emit('toggle', tool.key)"
+          >
+            <AppIcon :name="tool.icon" />
+          </ElButton>
+        </ElTooltip>
       </div>
-    </Transition>
-
-    <div v-show="expanded && activePanel === 'plot'" :id="plotId" class="tool-panel">
-      <slot name="plot" :suspended="activePanel === 'vector' || activePanel === 'demos'" />
     </div>
-    <div v-show="expanded && activePanel === 'vector'" :id="vectorId" class="tool-panel">
-      <slot v-if="expanded && activePanel === 'vector'" name="vector" />
-    </div>
-    <div v-show="expanded && activePanel === 'demos'" :id="demosId" class="tool-panel demos-panel">
-      <slot v-if="expanded && activePanel === 'demos'" name="demos" />
-    </div>
+    <ElTooltip content="工具栏" placement="bottom" :show-after="150" :hide-after="0">
+      <ElButton
+        class="app-action action launcher"
+        aria-label="工具栏"
+        :aria-controls="actionsId"
+        :aria-pressed="expanded"
+        @click="expanded = !expanded"
+      >
+        <AppIcon name="toolbar" />
+      </ElButton>
+    </ElTooltip>
   </section>
 </template>
 
 <style scoped>
 .globe-toolbar {
-  --toolbar-border: #34486a;
+  --action-size: 38px;
   position: absolute;
-  z-index: 3;
+  z-index: 4;
   top: 14px;
-  left: 50%;
+  right: 22px;
   display: flex;
-  gap: 4px;
   padding: 4px;
   border: 1px solid #34486a;
-  border-radius: 14px;
-  background: #111c30f5;
-  box-shadow: 0 4px 18px #01040c44;
-  transform: translateX(-50%);
+  border-radius: 13px;
+  background: #111c30fa;
+  box-shadow: 0 6px 20px #01040c55;
 }
 
-.tool-actions,
-.tool-panel {
-  border: 1px solid var(--toolbar-border);
-  border-radius: 10px;
-  background: #111c30f5;
-  box-shadow: 0 8px 24px #01040c55;
-}
-
-.tool-launcher,
-.tool-action {
-  display: inline-flex;
-  min-height: 42px;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  padding: 0 13px;
-  color: #e4efff;
-  font-size: 0.875rem;
-  white-space: nowrap;
-}
-
-.tool-launcher {
-  border-radius: 9px;
-}
-
-.tool-actions {
-  position: absolute;
-  top: calc(100% + 8px);
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
+.action-strip {
+  width: 0;
   overflow: hidden;
+  opacity: 0;
+  transition:
+    width 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 140ms ease;
 }
 
-.tool-action + .tool-action {
-  border-left: 1px solid var(--toolbar-border);
+.action-strip.expanded {
+  width: calc(var(--count) * (var(--action-size) + 2px) + 7px);
+  opacity: 1;
 }
 
-.tool-action:disabled {
-  color: #9aa9c1;
+.actions {
+  display: flex;
+  width: max-content;
+  gap: 2px;
+  padding-right: 4px;
+  border-right: 1px solid #34486a;
 }
 
-.tool-launcher:hover,
-.tool-action:enabled:hover,
-button[aria-expanded='true'] {
+.action {
+  width: var(--action-size);
+  height: 38px;
+  border-radius: 8px;
+  color: #c5d8f4;
+}
+
+.action svg {
+  width: 19px;
+}
+
+.action:hover {
   background: #263c5e;
 }
 
-.tool-launcher svg,
-.tool-action svg {
-  width: 17px;
-  color: #96c0ff;
+.action[aria-pressed='true'] {
+  color: #a8d5ff;
+  background: #204675;
+  box-shadow: inset 0 0 0 1px #4676ac;
 }
 
-.tool-action:disabled svg {
-  color: inherit;
-}
-
-.tool-action:focus-visible {
-  outline-offset: -3px;
-}
-
-.tool-panel {
-  position: absolute;
-  top: calc(100% + 60px);
-  left: 50%;
-  transform: translateX(-50%);
-  width: min(300px, calc(100vw - 20px));
-  max-height: max(160px, calc(100dvh - 192px));
-  overflow-y: auto;
-  scrollbar-width: thin;
-}
-
-.demos-panel {
-  width: min(460px, calc(100vw - 20px));
-  overflow: hidden;
-}
-
-.slide-left-enter-active,
-.slide-left-leave-active {
-  transition:
-    clip-path 200ms ease,
-    opacity 200ms ease,
-    transform 200ms ease;
-  clip-path: inset(0);
-}
-
-.slide-left-enter-from,
-.slide-left-leave-to {
-  clip-path: inset(0 0 0 100%);
-  opacity: 0;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .slide-left-enter-active,
-  .slide-left-leave-active {
-    transition: none;
-  }
+.launcher svg {
+  width: 21px;
 }
 
 @media (max-width: 580px) {
   .globe-toolbar {
-    top: 12px;
+    --action-size: min(33px, calc((100vw - 98px) / 7));
+    right: 10px;
   }
-
-  .tool-action {
-    gap: 4px;
-    padding-inline: 7px;
-    font-size: 0.75rem;
+  .action {
+    height: 34px;
   }
+}
 
-  .tool-action svg {
-    width: 14px;
+@media (prefers-reduced-motion: reduce) {
+  .action-strip {
+    transition: none;
   }
 }
 </style>

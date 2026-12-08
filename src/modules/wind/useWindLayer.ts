@@ -16,6 +16,7 @@ export function useWindLayer(viewer: Ref<Viewer | null>, canvas: Ref<HTMLCanvasE
   const windBackend = ref<'GPU' | 'Canvas' | ''>('')
   const windWarning = ref('')
   const windFps = ref(0)
+  const windFrameInterval = ref(0)
   const windP95 = ref(0)
   const windDensityMax = computed(() => (windBackend.value === 'Canvas' ? 3000 : 16384))
   const windTimeLabel = computed(() => windTime.value.replace('T', ' ').replace(':00.000Z', ' UTC'))
@@ -40,7 +41,8 @@ export function useWindLayer(viewer: Ref<Viewer | null>, canvas: Ref<HTMLCanvasE
         previousFrame = now
         if (now - reportedAt >= 1000 && intervals.length) {
           const sum = intervals.reduce((total, value) => total + value, 0)
-          windFps.value = Math.round((intervals.length * 1000) / sum)
+          windFrameInterval.value = sum / intervals.length
+          windFps.value = Math.round(1000 / windFrameInterval.value)
           intervals.sort((a, b) => a - b)
           windP95.value = Number(
             intervals[Math.min(intervals.length - 1, Math.floor(intervals.length * 0.95))]!.toFixed(
@@ -120,6 +122,7 @@ export function useWindLayer(viewer: Ref<Viewer | null>, canvas: Ref<HTMLCanvasE
           })
         })
         windFps.value = 0
+        windFrameInterval.value = 0
         windP95.value = 0
         monitor = requestAnimationFrame(measureFrame)
       } catch (error) {
@@ -151,6 +154,7 @@ export function useWindLayer(viewer: Ref<Viewer | null>, canvas: Ref<HTMLCanvasE
     windWarning,
     windDensityMax,
     windFps,
+    windFrameInterval,
     windP95,
   }
 }

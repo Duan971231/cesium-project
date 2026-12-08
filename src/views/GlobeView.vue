@@ -1,12 +1,19 @@
 <script setup lang="ts">
+import 'element-plus/es/components/message/style/css'
+import 'element-plus/es/components/select/style/css'
+import 'element-plus/es/components/slider/style/css'
+import 'element-plus/es/components/switch/style/css'
 import 'cesium/Build/Cesium/Widgets/widgets.css'
 
-import { computed, defineAsyncComponent, ref, useTemplateRef } from 'vue'
+import { ElButton, ElMessage, ElSlider, ElSwitch } from 'element-plus'
+import { computed, defineAsyncComponent, reactive, ref, useTemplateRef, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 
 import GlobeToolbar from '@/common/components/GlobeToolbar.vue'
+import { ElSelect } from '@/common/elementPlus'
 import AppIcon from '@/components/AppIcon.vue'
 import FloatingPanel from '@/components/FloatingPanel.vue'
+import FrameRatePanel from '@/components/FrameRatePanel.vue'
 import { useCesiumViewer } from '@/composables/useCesiumViewer'
 import { baseMaps, sceneModes } from '@/modules/map/useMapControls'
 import PlotPanel from '@/modules/plot/components/PlotPanel.vue'
@@ -15,8 +22,6 @@ import VolumetricCloudPanel from '@/modules/volumetric-clouds/components/Volumet
 import { useVolumetricClouds } from '@/modules/volumetric-clouds/useVolumetricClouds'
 import { useWindLayer } from '@/modules/wind/useWindLayer'
 
-const screenshotOpen = ref(false)
-const plotActive = ref(false)
 const route = useRoute()
 const initialDemo = computed(() => {
   const demo = route.query['demo']
@@ -25,13 +30,23 @@ const initialDemo = computed(() => {
 const initialTool = computed(() =>
   initialDemo.value === 'geojson' ? 'vector' : initialDemo.value ? 'demos' : undefined,
 )
-const toolsOpen = ref(Boolean(initialTool.value))
-const layersOpen = ref(false)
+const tools = reactive({
+  layers: false,
+  plot: false,
+  vector: initialTool.value === 'vector',
+  demos: initialTool.value === 'demos',
+  screenshot: false,
+  settings: false,
+})
+const display = reactive({ coordinates: true, compass: false, fps: false })
+const displayOptions = [
+  { key: 'coordinates', label: '鼠标位置', icon: 'point' },
+  { key: 'compass', label: '指北针', icon: 'compass' },
+  { key: 'fps', label: '帧率', icon: 'fps' },
+] as const
+const windSettings = ref(false)
+const cloudSettings = ref(false)
 
-function toggleLayers() {
-  layersOpen.value = !layersOpen.value
-  if (layersOpen.value) toolsOpen.value = false
-}
 const GeoJsonDemoPanel = defineAsyncComponent(
   () => import('@/modules/vector/components/GeoJsonDemoPanel.vue'),
 )
@@ -70,10 +85,22 @@ const {
   windWarning,
   windDensityMax,
   windFps,
+  windFrameInterval,
   windP95,
 } = useWindLayer(viewer, useTemplateRef('windCanvas'))
 
+watch(terrainError, (message) => {
+  if (message) ElMessage.error({ message, grouping: true })
+})
+
 const { showClouds, cloudOptions, cloudError } = useVolumetricClouds(viewer)
+
+watch(showWind, (enabled) => {
+  windSettings.value = enabled
+})
+watch(showClouds, (enabled) => {
+  cloudSettings.value = enabled
+})
 
 function prepareScreenshotCanvas(canvas: HTMLCanvasElement) {
   const activeViewer = viewer.value
@@ -103,60 +130,67 @@ function prepareScreenshotCanvas(canvas: HTMLCanvasElement) {
         <template v-else>地球加载失败。请确认浏览器支持 WebGL 2，然后刷新页面。</template>
       </div>
 
-      <GlobeToolbar
-        v-model:expanded="toolsOpen"
-        :plot-active="plotActive"
-        :initial-panel="initialTool"
-        @screenshot="screenshotOpen = true"
-        @update:expanded="layersOpen = false"
-      >
-        <template #launcher>
-          <button
-            class="layer-launcher"
-            type="button"
-            :aria-expanded="layersOpen"
-            aria-controls="scene-layers"
-            @click="toggleLayers"
-          >
-            <AppIcon name="layers" />图层
-          </button>
-        </template>
-        <template #plot="{ suspended }">
-          <PlotPanel :viewer="viewer" :suspended="suspended" @interaction="plotActive = $event" />
-        </template>
-        <template #vector>
+      <GlobeToolbar :active="tools" @toggle="(key) => (tools[key] = !tools[key])" />
+
+      <RegionScreenshot
+        v-if="tools.screenshot"
+        :prepare-canvas="prepareScreenshotCanvas"
+        @close="tools.screenshot = false"
+      />
+
+      <div class="panel-area">
+        <FloatingPanel
+          v-if="tools.settings"
+          title="工具栏设置"
+          side="right"
+          icon="tools"
+          @close="tools.settings = false"
+        >
+          <div v-for="item in displayOptions" :key="item.key" class="display-option">
+            <AppIcon :name="item.icon" />
+            <span>{{ item.label }}</span>
+            <ElSwitch v-model="display[item.key]" :aria-label="item.label" />
+          </div>
+        </FloatingPanel>
+        <PlotPanel :viewer="viewer" :open="tools.plot" @close="tools.plot = false" />
+        <FloatingPanel
+          v-if="tools.vector"
+          class="vector-window"
+          title="GeoJSON 矢量图层"
+          side="right"
+          icon="vector"
+          @close="tools.vector = false"
+        >
           <GeoJsonDemoPanel :viewer="viewer" />
-        </template>
-        <template #demos>
+        </FloatingPanel>
+        <FloatingPanel
+          v-if="tools.demos"
+          class="demo-window"
+          title="功能示例"
+          side="right"
+          icon="globe"
+          @close="tools.demos = false"
+        >
           <CesiumDemoPanel
             :viewer="viewer"
             :scene-mode="sceneMode"
             :morphing="morphing"
             :initial-demo="initialDemo"
           />
-        </template>
-      </GlobeToolbar>
-
-      <RegionScreenshot
-        v-if="screenshotOpen"
-        :prepare-canvas="prepareScreenshotCanvas"
-        @close="screenshotOpen = false"
-      />
-
-      <div class="panel-area">
+        </FloatingPanel>
         <FloatingPanel
-          v-if="layersOpen"
+          v-if="tools.layers"
+          @close="tools.layers = false"
           id="scene-layers"
           title="场景图层"
           side="left"
           icon="layers"
         >
           <div class="mode-buttons" role="group" aria-label="地图视图模式">
-            <button
+            <ElButton
               v-for="mode in sceneModes"
               :key="mode"
-              class="mode-button"
-              type="button"
+              class="app-action mode-button"
               :disabled="status !== 'ready' || morphing"
               :aria-pressed="sceneMode === mode"
               :title="`切换到 ${mode}`"
@@ -164,11 +198,10 @@ function prepareScreenshotCanvas(canvas: HTMLCanvasElement) {
               @click="setSceneMode(mode)"
             >
               {{ mode }}
-            </button>
+            </ElButton>
           </div>
-          <button
-            class="tool-row"
-            type="button"
+          <ElButton
+            class="app-action tool-row"
             role="switch"
             :aria-checked="showImagery"
             :disabled="status !== 'ready'"
@@ -177,21 +210,21 @@ function prepareScreenshotCanvas(canvas: HTMLCanvasElement) {
             <AppIcon name="globe" />
             <span>地球底图</span>
             <span class="switch-track" aria-hidden="true"></span>
-          </button>
+          </ElButton>
           <label class="basemap-picker">
             <span>底图来源</span>
-            <select v-model="baseMap" :disabled="status !== 'ready'" aria-label="底图来源">
-              <option v-for="source in baseMaps" :key="source.id" :value="source.id">
-                {{ source.label }}
-              </option>
-            </select>
+            <ElSelect
+              v-model="baseMap"
+              :disabled="status !== 'ready'"
+              aria-label="底图来源"
+              :options="baseMaps.map(({ id, label }) => ({ value: id, label }))"
+            />
           </label>
           <p v-if="imageryError && showImagery" class="layer-message" role="status">
             {{ imageryError }}
           </p>
-          <button
-            class="tool-row"
-            type="button"
+          <ElButton
+            class="app-action tool-row"
             role="switch"
             :aria-checked="showTerrain"
             :aria-busy="terrainLoading"
@@ -201,14 +234,12 @@ function prepareScreenshotCanvas(canvas: HTMLCanvasElement) {
             <AppIcon name="terrain" />
             <span>{{ terrainLoading ? '高程加载中…' : '地形高程' }}</span>
             <span class="switch-track" aria-hidden="true"></span>
-          </button>
-          <p v-if="terrainError" class="layer-message" role="status">{{ terrainError }}</p>
-          <p v-else-if="showTerrain && sceneMode === '2D'" class="layer-hint">
+          </ElButton>
+          <p v-if="showTerrain && sceneMode === '2D'" class="layer-hint">
             高程已开启，切换到 2.5D 或 3D 可查看地形起伏。
           </p>
-          <button
-            class="tool-row"
-            type="button"
+          <ElButton
+            class="app-action tool-row"
             role="switch"
             :aria-checked="showAtmosphere"
             :disabled="status !== 'ready'"
@@ -217,22 +248,66 @@ function prepareScreenshotCanvas(canvas: HTMLCanvasElement) {
             <AppIcon name="sun" />
             <span>大气效果</span>
             <span class="switch-track" aria-hidden="true"></span>
-          </button>
-          <button
-            class="tool-row"
-            type="button"
-            role="switch"
-            :aria-checked="showWind"
-            :aria-busy="windLoading"
-            :disabled="status !== 'ready'"
-            @click="showWind = !showWind"
-          >
-            <AppIcon name="wind" />
-            <span>{{ windLoading ? '风场加载中…' : '风场动画' }}</span>
-            <span class="switch-track" aria-hidden="true"></span>
-          </button>
+          </ElButton>
+          <div class="config-row">
+            <ElButton
+              class="app-action tool-row"
+              role="switch"
+              :aria-checked="showWind"
+              :aria-busy="windLoading"
+              :disabled="status !== 'ready'"
+              @click="showWind = !showWind"
+            >
+              <AppIcon name="wind" />
+              <span>{{ windLoading ? '风场加载中…' : '风场动画' }}</span>
+              <span class="switch-track" aria-hidden="true"></span>
+            </ElButton>
+            <ElButton
+              v-if="showWind"
+              class="app-action settings-button"
+              title="风场参数"
+              aria-label="风场参数"
+              :aria-expanded="windSettings"
+              @click="windSettings = !windSettings"
+            >
+              <AppIcon name="tools" />
+            </ElButton>
+          </div>
           <p v-if="windError" class="layer-message" role="status">{{ windError }}</p>
-          <div v-if="showWind" class="wind-controls">
+          <div class="config-row">
+            <ElButton
+              class="app-action tool-row"
+              role="switch"
+              :aria-checked="showClouds"
+              :disabled="status !== 'ready'"
+              @click="showClouds = !showClouds"
+            >
+              <AppIcon name="cloud" />
+              <span>体积云</span>
+              <span class="switch-track" aria-hidden="true"></span>
+            </ElButton>
+            <ElButton
+              v-if="showClouds"
+              class="app-action settings-button"
+              title="体积云参数"
+              aria-label="体积云参数"
+              :aria-expanded="cloudSettings"
+              @click="cloudSettings = !cloudSettings"
+            >
+              <AppIcon name="tools" />
+            </ElButton>
+          </div>
+          <p v-if="cloudError" class="layer-message" role="status">{{ cloudError }}</p>
+        </FloatingPanel>
+        <FloatingPanel
+          v-if="showWind && windSettings"
+          @close="windSettings = false"
+          class="wind-panel"
+          title="风场参数"
+          side="right"
+          icon="wind"
+        >
+          <div class="wind-controls">
             <p v-if="windFps" aria-label="风场页面流畅度">
               页面 {{ windFps }} fps · 帧间隔 P95 {{ windP95 }} ms
             </p>
@@ -240,30 +315,35 @@ function prepareScreenshotCanvas(canvas: HTMLCanvasElement) {
               <span
                 >渲染模式 <output>{{ windBackend }}</output></span
               >
-              <select v-model="windEngine" aria-label="风场渲染模式">
-                <option value="auto">自动（推荐）</option>
-                <option value="gpu">GPU 高性能</option>
-                <option value="canvas">Canvas 兼容</option>
-              </select>
+              <ElSelect
+                v-model="windEngine"
+                aria-label="风场渲染模式"
+                :options="[
+                  { value: 'auto', label: '自动（推荐）' },
+                  { value: 'gpu', label: 'GPU 高性能' },
+                  { value: 'canvas', label: 'Canvas 兼容' },
+                ]"
+              />
             </label>
             <p v-if="windWarning" role="status">{{ windWarning }}</p>
             <label>
               <span
                 >粒子密度 <output>{{ windDensity }}</output></span
               >
-              <input
-                v-model.number.lazy="windDensity"
-                type="range"
-                min="256"
+              <ElSlider
+                :show-tooltip="false"
+                :model-value="windDensity"
+                @change="windDensity = Number($event)"
+                :min="256"
                 :max="windDensityMax"
-                step="1"
+                :step="1"
               />
             </label>
             <label>
               <span
                 >动画速度 <output>{{ windSpeed.toFixed(1) }}×</output></span
               >
-              <input v-model.number="windSpeed" type="range" min="0.2" max="3" step="0.1" />
+              <ElSlider :show-tooltip="false" v-model="windSpeed" :min="0.2" :max="3" :step="0.1" />
             </label>
             <div class="wind-legend" aria-label="风速色标，单位米每秒">
               <span>风速 m/s</span>
@@ -276,46 +356,44 @@ function prepareScreenshotCanvas(canvas: HTMLCanvasElement) {
             <p v-if="windTimeLabel">{{ windTimeLabel }}</p>
             <p>本地数据快照，非实时天气。<br />粒子沿风的去向流动，动画已加速。</p>
           </div>
-          <button
-            class="tool-row"
-            type="button"
-            role="switch"
-            :aria-checked="showClouds"
-            :disabled="status !== 'ready'"
-            @click="showClouds = !showClouds"
-          >
-            <AppIcon name="cloud" />
-            <span>体积云</span>
-            <span class="switch-track" aria-hidden="true"></span>
-          </button>
-          <p v-if="cloudError" class="layer-message" role="status">{{ cloudError }}</p>
         </FloatingPanel>
         <VolumetricCloudPanel
-          v-if="layersOpen && showClouds"
+          v-if="showClouds && cloudSettings"
+          @close="cloudSettings = false"
           v-model="cloudOptions"
           :suspended="sceneMode !== '3D' || morphing"
         />
       </div>
 
       <div v-if="status === 'ready'" class="camera-controls" role="group" aria-label="视角操作">
-        <div class="compass" aria-hidden="true">
+        <div v-if="display.compass" class="compass" aria-hidden="true">
           <span>N</span>
           <AppIcon name="compass" :style="{ transform: `rotate(${-heading}deg)` }" />
         </div>
         <div class="camera-buttons">
-          <button type="button" title="放大" aria-label="放大" @click="zoom('in')">
+          <ElButton class="app-action" title="放大" aria-label="放大" @click="zoom('in')">
             <AppIcon name="plus" />
-          </button>
-          <button type="button" title="缩小" aria-label="缩小" @click="zoom('out')">
+          </ElButton>
+          <ElButton class="app-action" title="缩小" aria-label="缩小" @click="zoom('out')">
             <AppIcon name="minus" />
-          </button>
-          <button type="button" title="重置视角" aria-label="重置视角" @click="resetView">
+          </ElButton>
+          <ElButton class="app-action" title="重置视角" aria-label="重置视角" @click="resetView">
             <AppIcon name="reset" />
-          </button>
+          </ElButton>
         </div>
       </div>
       <div ref="credits" class="scene-credits"></div>
-      <div class="position-info" role="group" aria-label="鼠标位置，经度、纬度">
+      <FrameRatePanel
+        v-if="display.fps && viewer"
+        :viewer="viewer"
+        :page-interval="showWind && !windLoading ? windFrameInterval : 0"
+      />
+      <div
+        v-if="display.coordinates"
+        class="position-info"
+        role="group"
+        aria-label="鼠标位置，经度、纬度"
+      >
         {{ pointerCoordinates }}
       </div>
     </section>
@@ -378,18 +456,26 @@ function prepareScreenshotCanvas(canvas: HTMLCanvasElement) {
   pointer-events: none;
 }
 
+.wind-panel {
+  top: 78px;
+}
+
+.wind-panel :deep(.panel-content) {
+  max-height: max(100px, calc(100dvh - 245px));
+  overflow-x: hidden;
+}
+
 .wind-controls {
   display: grid;
   gap: 10px;
   margin: 4px 7px 12px;
-  border-top: 1px solid #34445e;
-  padding-top: 10px;
   color: #aabbd4;
   font-size: 0.7rem;
 }
 
 .wind-controls label {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 5px;
 }
 
@@ -397,12 +483,6 @@ function prepareScreenshotCanvas(canvas: HTMLCanvasElement) {
 .wind-ticks {
   display: flex;
   justify-content: space-between;
-}
-
-.wind-controls input {
-  width: 100%;
-  margin: 0;
-  accent-color: #81b9ff;
 }
 
 .wind-controls p {
@@ -418,30 +498,65 @@ function prepareScreenshotCanvas(canvas: HTMLCanvasElement) {
 }
 
 .panel-area {
-  z-index: 2;
+  z-index: 3;
   top: 64px;
   pointer-events: none;
 }
 
-.layer-launcher {
-  display: inline-flex;
-  min-height: 42px;
-  align-items: center;
-  gap: 7px;
-  border-radius: 9px;
-  padding: 0 13px;
-  color: #e4efff;
-  font-size: 0.875rem;
+.panel-area .vector-window {
+  width: min(300px, calc(100vw - 20px));
 }
 
-.layer-launcher:hover,
-.layer-launcher[aria-expanded='true'] {
+.panel-area .demo-window {
+  width: min(460px, calc(100vw - 20px));
+}
+
+.panel-area .demo-window :deep(.panel-content) {
+  overflow: hidden;
+  padding: 0;
+}
+
+.display-option {
+  display: grid;
+  grid-template-columns: 18px 1fr auto;
+  align-items: center;
+  gap: 9px;
+  min-height: 38px;
+  padding: 0 8px;
+  color: #dbe5f6;
+  font-size: 0.82rem;
+}
+
+.display-option svg {
+  width: 17px;
+  color: #96c0ff;
+}
+
+.config-row {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.config-row .tool-row {
+  flex: 1;
+  min-width: 0;
+}
+
+.settings-button {
+  flex: 0 0 28px;
+  height: 30px;
+  border-radius: 6px;
+  color: #a8cfff;
+}
+
+.settings-button:hover,
+.settings-button[aria-expanded='true'] {
   background: #263c5e;
 }
 
-.layer-launcher svg {
-  width: 17px;
-  color: #96c0ff;
+.settings-button svg {
+  width: 16px;
 }
 
 .scene-message {
@@ -497,18 +612,6 @@ function prepareScreenshotCanvas(canvas: HTMLCanvasElement) {
   padding: 6px 7px 10px;
   color: #aabbd4;
   font-size: 0.75rem;
-}
-
-.basemap-picker select,
-.wind-controls select {
-  width: 100%;
-  min-width: 0;
-  border: 1px solid #34445e;
-  border-radius: 6px;
-  padding: 7px;
-  background: #17243b;
-  color: #dbe5f6;
-  font: inherit;
 }
 
 .layer-message,
@@ -670,10 +773,18 @@ function prepareScreenshotCanvas(canvas: HTMLCanvasElement) {
 }
 
 @media (max-width: 580px) {
+  .wind-panel {
+    top: 64px;
+  }
+
+  .home-link span {
+    display: none;
+  }
+
   .home-link {
     left: 10px;
     top: 16px;
-    gap: 4px;
+    gap: 0;
     padding-inline: 6px;
     font-size: 0.75rem;
   }
