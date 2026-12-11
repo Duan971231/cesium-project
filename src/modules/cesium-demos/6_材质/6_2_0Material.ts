@@ -9,6 +9,9 @@ export default async function start(viewer: Cesium.Viewer, signal?: AbortSignal)
   try {
     await analysisScene(viewer, scope, false)
     scope.check()
+    if (viewer.scene.globe.material?.type === 'ShanhaiDynamicOcean') {
+      throw new Error('请先关闭动态水域，再运行地球材质示例。')
+    }
     const old = viewer.scene.globe.material
     scope.own(() => {
       viewer.scene.globe.material = old

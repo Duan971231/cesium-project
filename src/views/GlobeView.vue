@@ -15,7 +15,11 @@ import AppIcon from '@/components/AppIcon.vue'
 import FloatingPanel from '@/components/FloatingPanel.vue'
 import FrameRatePanel from '@/components/FrameRatePanel.vue'
 import { useCesiumViewer } from '@/composables/useCesiumViewer'
+import GridPanel from '@/modules/grid/GridPanel.vue'
+import { useGrid } from '@/modules/grid/useGrid'
 import { baseMaps, sceneModes } from '@/modules/map/useMapControls'
+import OceanPanel from '@/modules/ocean/OceanPanel.vue'
+import { useOcean } from '@/modules/ocean/useOcean'
 import PlotPanel from '@/modules/plot/components/PlotPanel.vue'
 import { RegionScreenshot } from '@/modules/screenshot'
 import VolumetricCloudPanel from '@/modules/volumetric-clouds/components/VolumetricCloudPanel.vue'
@@ -46,6 +50,7 @@ const displayOptions = [
 ] as const
 const windSettings = ref(false)
 const cloudSettings = ref(false)
+const gridSettings = ref(false)
 
 const GeoJsonDemoPanel = defineAsyncComponent(
   () => import('@/modules/vector/components/GeoJsonDemoPanel.vue'),
@@ -94,12 +99,25 @@ watch(terrainError, (message) => {
 })
 
 const { showClouds, cloudOptions, cloudError } = useVolumetricClouds(viewer)
+const { showGrid, gridShape, gridOptions, gridError, viewGridLayer } = useGrid(viewer)
+const {
+  mode: oceanMode,
+  waveStatus,
+  preview: previewWaves,
+  panel: oceanSettings,
+  options: oceanOptions,
+  loading: oceanLoading,
+  error: oceanError,
+} = useOcean(viewer)
 
 watch(showWind, (enabled) => {
   windSettings.value = enabled
 })
 watch(showClouds, (enabled) => {
   cloudSettings.value = enabled
+})
+watch(showGrid, (enabled) => {
+  gridSettings.value = enabled
 })
 
 function prepareScreenshotCanvas(canvas: HTMLCanvasElement) {
@@ -253,6 +271,30 @@ function prepareScreenshotCanvas(canvas: HTMLCanvasElement) {
             <ElButton
               class="app-action tool-row"
               role="switch"
+              :aria-checked="showGrid"
+              :disabled="status !== 'ready'"
+              @click="showGrid = !showGrid"
+            >
+              <AppIcon name="toolbar" />
+              <span>网格</span>
+              <span class="switch-track" aria-hidden="true"></span>
+            </ElButton>
+            <ElButton
+              v-if="showGrid"
+              class="app-action settings-button"
+              title="网格参数"
+              aria-label="网格参数"
+              :aria-expanded="gridSettings"
+              @click="gridSettings = !gridSettings"
+            >
+              <AppIcon name="tools" />
+            </ElButton>
+          </div>
+          <p v-if="gridError" class="layer-message" role="status">{{ gridError }}</p>
+          <div class="config-row">
+            <ElButton
+              class="app-action tool-row"
+              role="switch"
               :aria-checked="showWind"
               :aria-busy="windLoading"
               :disabled="status !== 'ready'"
@@ -298,7 +340,84 @@ function prepareScreenshotCanvas(canvas: HTMLCanvasElement) {
             </ElButton>
           </div>
           <p v-if="cloudError" class="layer-message" role="status">{{ cloudError }}</p>
+          <ElButton
+            class="app-action tool-row"
+            role="switch"
+            aria-checked="false"
+            disabled
+            title="待接入地形 WaterMask"
+          >
+            <AppIcon name="globe" /><span>全球水域（原生）</span
+            ><span class="switch-track" aria-hidden="true"></span>
+          </ElButton>
+          <div class="config-row">
+            <ElButton
+              class="app-action tool-row"
+              role="switch"
+              :aria-checked="oceanMode === 'dynamic'"
+              :aria-busy="oceanLoading && oceanMode === 'dynamic'"
+              :disabled="status !== 'ready'"
+              @click="oceanMode = oceanMode === 'dynamic' ? null : 'dynamic'"
+            >
+              <AppIcon name="globe" /><span>{{
+                oceanLoading && oceanMode === 'dynamic' ? '水域加载中…' : '全球水域（动态）'
+              }}</span
+              ><span class="switch-track" aria-hidden="true"></span>
+            </ElButton>
+            <ElButton
+              v-if="oceanMode === 'dynamic'"
+              class="app-action settings-button"
+              title="动态水域参数"
+              aria-label="动态水域参数"
+              :aria-expanded="oceanSettings"
+              @click="oceanSettings = !oceanSettings"
+              ><AppIcon name="tools"
+            /></ElButton>
+          </div>
+          <div class="config-row">
+            <ElButton
+              class="app-action tool-row"
+              role="switch"
+              :aria-checked="oceanMode === 'waves'"
+              :aria-busy="oceanLoading && oceanMode === 'waves'"
+              :disabled="status !== 'ready'"
+              @click="oceanMode = oceanMode === 'waves' ? null : 'waves'"
+            >
+              <AppIcon name="globe" /><span>{{
+                oceanLoading && oceanMode === 'waves' ? '海浪加载中…' : '全球水域（三维）'
+              }}</span
+              ><span class="switch-track" aria-hidden="true"></span>
+            </ElButton>
+            <ElButton
+              v-if="oceanMode === 'waves'"
+              class="app-action settings-button"
+              title="三维海浪参数"
+              aria-label="三维海浪参数"
+              :aria-expanded="oceanSettings"
+              @click="oceanSettings = !oceanSettings"
+              ><AppIcon name="tools"
+            /></ElButton>
+          </div>
+          <p v-if="oceanError" class="layer-message" role="status">{{ oceanError }}</p>
+          <p class="layer-hint">原生水域待接入。动态水域与三维海浪互斥。</p>
         </FloatingPanel>
+        <GridPanel
+          v-if="showGrid && gridSettings"
+          v-model="gridOptions"
+          v-model:shape="gridShape"
+          @view-layer="viewGridLayer"
+          @close="gridSettings = false"
+        />
+        <OceanPanel
+          v-if="oceanMode && oceanSettings"
+          :key="oceanMode"
+          :waves="oceanMode === 'waves'"
+          :flat="sceneMode === '2D' || morphing"
+          :wave-status="waveStatus"
+          @preview="previewWaves"
+          v-model:options="oceanOptions"
+          @close="oceanSettings = false"
+        />
         <FloatingPanel
           v-if="showWind && windSettings"
           @close="windSettings = false"

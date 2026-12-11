@@ -57,8 +57,7 @@ export function useCesiumViewer(
         selectionIndicator: false,
         timeline: false,
         creditContainer: credits.value,
-        requestRenderMode: true,
-        maximumRenderTimeChange: Infinity,
+        requestRenderMode: false,
       })
       viewer.value = instance
 
