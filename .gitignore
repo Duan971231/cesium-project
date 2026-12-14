@@ -9,6 +9,7 @@ lerna-debug.log*
 
 node_modules
 /public/cesium/
+/public/demos/ocean/source/
 .DS_Store
 dist
 dist-ssr
