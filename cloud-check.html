@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>体积云 · 四视角预览</title>
+  <style>
+    body {
+      margin: 3vh auto;
+      padding: 0 3vw;
+      max-width: 1220px;
+      background: #0b1420;
+      color: #edf5fd;
+      font: 14px system-ui;
+    }
+    h1 {
+      font-size: 22px;
+      margin: 0;
+    }
+    p {
+      color: #a7bfd5;
+    }
+    a {
+      color: #a7d9ff;
+      margin-right: 16px;
+    }
+    a[aria-current] {
+      color: white;
+      font-weight: bold;
+      text-decoration: none;
+    }
+    #v {
+      position: fixed;
+      left: -1000px;
+    }
+    #v,
+    .cesium-viewer,
+    .cesium-viewer-cesiumWidgetContainer,
+    .cesium-widget,
+    canvas {
+      width: 800px;
+      height: 480px;
+    }
+    main {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+      gap: 16px;
+    }
+    figure {
+      margin: 0;
+      position: relative;
+    }
+    img {
+      width: 100%;
+      display: block;
+      border-radius: 10px;
+    }
+    figcaption {
+      position: absolute;
+      left: 12px;
+      bottom: 12px;
+      background: #081624cf;
+      border-radius: 6px;
+      padding: 5px 10px;
+    }
+  </style>
+  <h1>体积云 · 四视角预览</h1>
+  <nav aria-label="光照对比">
+    <a href="?light=noon">正午</a>
+    <a href="?light=sunset">傍晚逆光</a>
+    <a href="?light=off">傍晚关闭日照影响</a>
+    <a href="?light=ground">地面云影</a>
+    <a href="?light=reference">关闭云影和透视</a>
+    <a href="?light=weather">天气预设</a>
+    <a href="?light=wind">风场切换</a>
+    <a href="./cloud-stability.html">闪动测试</a>
+  </nav>
+  <p>105°E　26°N　｜　高画质　·　无风　｜　<span id="msg">正在生成云层…</span></p>
+  <main></main>
+  <div id="v"></div>
+  <script type="module">
+    import * as C from 'cesium'
+    import {
+      cloudWeatherPresets,
+      createVolumetricCloudLayer,
+    } from './src/modules/volumetric-clouds'
+    import { getCloudNoiseAtlas } from './src/modules/volumetric-clouds/noiseAtlas'
+    window.CESIUM_BASE_URL = import.meta.env.BASE_URL + 'cesium/'
+    const msg = document.getElementById('msg')
+    const light = new URLSearchParams(location.search).get('light')
+    const mode = ['sunset', 'off', 'ground', 'reference', 'weather', 'wind'].includes(light)
+      ? light
+      : 'noon'
+    const ground = mode === 'ground' || mode === 'reference'
+    if (mode === 'wind')
+      msg.previousSibling.textContent = '105°E　26°N　｜　高画质　·　风场影响 100%　｜　'
+    document.querySelector(`a[href="?light=${mode}"]`).setAttribute('aria-current', 'page')
+    let viewer, layer
+    try {
+      const v = new C.Viewer('v', {
+        baseLayer: false,
+        baseLayerPicker: false,
+        timeline: false,
+        animation: false,
+        geocoder: false,
+        homeButton: false,
+        infoBox: false,
+        sceneModePicker: false,
+        fullscreenButton: false,
+        navigationHelpButton: false,
+        useDefaultRenderLoop: false,
+        contextOptions: { webgl: { preserveDrawingBuffer: true } },
+      })
+      viewer = v
+      v.clock.currentTime = C.JulianDate.fromIso8601(
+        ground || mode === 'weather'
+          ? '2026-06-20T08:30:00Z'
+          : mode === 'noon'
+            ? '2026-06-20T05:00:00Z'
+            : '2026-06-20T11:10:00Z',
+      )
+      v.scene.globe.baseColor = C.Color.fromCssColorString('#275778')
+      v.scene.rethrowRenderErrors = true
+      layer = createVolumetricCloudLayer(v.scene, {
+        quality: 'high',
+        windSpeed: 0,
+        sunlightInfluence: mode === 'off' ? 0 : 1,
+        ...(mode === 'reference' ? { shadowStrength: 0, aerialPerspective: 0, shafts: 0 } : {}),
+      })
+      layer.setEnabled(true)
+      for (let i = 0; i < 100 && !v.scene.postProcessStages.length; i++)
+        await new Promise((r) => setTimeout(r, 100))
+      if (!v.scene.postProcessStages.length || !getCloudNoiseAtlas(true))
+        throw Error('增强云层未就绪')
+      const views =
+        mode === 'wind'
+          ? ['ocean', 'gfs'].flatMap((source) =>
+              [0, 1].map((frame) => [
+                600,
+                3,
+                (source === 'ocean' ? '海洋' : '风场动画') + (frame ? ' · 平流后' : ' · 初始'),
+                frame ? null : { windSource: source, windField: 1, windSpeed: 120 },
+              ]),
+            )
+          : mode === 'weather'
+            ? cloudWeatherPresets.map(({ label, values }) => [10000, -19, label, values])
+            : [
+                ground ? [1400, -32, '云下俯视'] : [10000, -19, '云上'],
+                ground ? [10000, -19, '云上'] : [500, 18, '近地'],
+                [2700, 0, '云层高度'],
+                [21500000, -90, '全球'],
+              ]
+      for (const [h, pitch, label, preset] of views) {
+        if (preset) layer.update(preset)
+        msg.textContent = '正在渲染' + label + '视角…'
+        if (mode === 'wind' && preset) {
+          const ready = () => v.scene.postProcessStages.get(0)?.get(1)?.uniforms.u_windMap
+          for (let i = 0; i < 100 && !ready(); i++) await new Promise((r) => setTimeout(r, 100))
+          if (!ready()) throw Error('风场加载失败')
+        }
+        v.camera.setView({
+          destination: C.Cartesian3.fromDegrees(105, 26, h),
+          orientation: {
+            heading: C.Math.toRadians(mode === 'noon' || h > 10000 ? 0 : 294),
+            pitch: C.Math.toRadians(pitch),
+          },
+        })
+        for (let i = 0; i < 10; i++) {
+          v.render()
+          await new Promise((r) => setTimeout(r, 85))
+        }
+        const img = new Image()
+        img.src = v.canvas.toDataURL()
+        img.alt = label
+        const figure = document.createElement('figure')
+        const caption = document.createElement('figcaption')
+        caption.textContent =
+          label +
+          ' · ' +
+          (preset?.coverage != null
+            ? Math.round(preset.coverage * 100) + '%'
+            : h.toLocaleString('zh-CN') + ' m')
+        figure.append(img, caption)
+        document.querySelector('main').append(figure)
+      }
+      msg.textContent = '渲染完成'
+    } catch (error) {
+      msg.textContent = String(error)
+    } finally {
+      layer?.destroy()
+      viewer?.destroy()
+      document.getElementById('v').remove()
+    }
+  </script>
+</html>

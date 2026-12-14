@@ -15,6 +15,7 @@ import AppIcon from '@/components/AppIcon.vue'
 import FloatingPanel from '@/components/FloatingPanel.vue'
 import FrameRatePanel from '@/components/FrameRatePanel.vue'
 import { useCesiumViewer } from '@/composables/useCesiumViewer'
+import type { Environment } from '@/modules/atmosphere/environment'
 import GridPanel from '@/modules/grid/GridPanel.vue'
 import { useGrid } from '@/modules/grid/useGrid'
 import { baseMaps, sceneModes } from '@/modules/map/useMapControls'
@@ -50,6 +51,10 @@ const displayOptions = [
 ] as const
 const windSettings = ref(false)
 const cloudSettings = ref(false)
+const atmosphereSettings = ref(false)
+const AtmospherePanel = defineAsyncComponent(
+  () => import('@/modules/atmosphere/AtmospherePanel.vue'),
+)
 const gridSettings = ref(false)
 
 const GeoJsonDemoPanel = defineAsyncComponent(
@@ -64,6 +69,9 @@ const {
   status,
   showImagery,
   showAtmosphere,
+  atmosphereOptions,
+  physicalAtmosphere,
+  atmosphereError,
   heading,
   pointerCoordinates,
   resetView,
@@ -109,6 +117,12 @@ const {
   loading: oceanLoading,
   error: oceanError,
 } = useOcean(viewer)
+
+function applyEnvironment(preset: Environment) {
+  atmosphereOptions.value = { ...atmosphereOptions.value, ...preset.air }
+  if (showClouds.value) cloudOptions.value = { ...cloudOptions.value, ...preset.clouds }
+  if (oceanMode.value) oceanOptions.value = { ...oceanOptions.value, ...preset.ocean }
+}
 
 watch(showWind, (enabled) => {
   windSettings.value = enabled
@@ -256,17 +270,30 @@ function prepareScreenshotCanvas(canvas: HTMLCanvasElement) {
           <p v-if="showTerrain && sceneMode === '2D'" class="layer-hint">
             高程已开启，切换到 2.5D 或 3D 可查看地形起伏。
           </p>
-          <ElButton
-            class="app-action tool-row"
-            role="switch"
-            :aria-checked="showAtmosphere"
-            :disabled="status !== 'ready'"
-            @click="showAtmosphere = !showAtmosphere"
-          >
-            <AppIcon name="sun" />
-            <span>大气效果</span>
-            <span class="switch-track" aria-hidden="true"></span>
-          </ElButton>
+          <div class="config-row">
+            <ElButton
+              class="app-action tool-row"
+              role="switch"
+              :aria-checked="showAtmosphere"
+              :disabled="status !== 'ready'"
+              @click="showAtmosphere = !showAtmosphere"
+            >
+              <AppIcon name="sun" />
+              <span>大气效果</span>
+              <span class="switch-track" aria-hidden="true"></span>
+            </ElButton>
+            <ElButton
+              v-if="showAtmosphere"
+              class="app-action settings-button"
+              title="大气参数"
+              aria-label="大气参数"
+              :aria-expanded="atmosphereSettings"
+              @click="atmosphereSettings = !atmosphereSettings"
+            >
+              <AppIcon name="tools" />
+            </ElButton>
+          </div>
+          <p v-if="atmosphereError" class="layer-message" role="status">{{ atmosphereError }}</p>
           <div class="config-row">
             <ElButton
               class="app-action tool-row"
@@ -476,6 +503,14 @@ function prepareScreenshotCanvas(canvas: HTMLCanvasElement) {
             <p>本地数据快照，非实时天气。<br />粒子沿风的去向流动，动画已加速。</p>
           </div>
         </FloatingPanel>
+        <AtmospherePanel
+          v-if="showAtmosphere && atmosphereSettings"
+          v-model="atmosphereOptions"
+          v-model:physical="physicalAtmosphere"
+          @preset="applyEnvironment"
+          :suspended="sceneMode !== '3D' || morphing"
+          @close="atmosphereSettings = false"
+        />
         <VolumetricCloudPanel
           v-if="showClouds && cloudSettings"
           @close="cloudSettings = false"

@@ -52,6 +52,8 @@ void main() {
                 depthWeight(depth, texture(depthTexture, uv01).r),
                 depthWeight(depth, texture(depthTexture, uv11).r)
             );
+            // Preserve foreground opacity when the filter rejects sky-side neighbours.
+            weights /= max(dot(weights, vec4(1.0)), 0.0001);
         }
     }
     vec4 cloud = c00 * weights.x + c10 * weights.y + c01 * weights.z + c11 * weights.w;

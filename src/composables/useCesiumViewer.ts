@@ -1,6 +1,7 @@
 import { Cartesian2, Cartesian3, Color, Math as CesiumMath, Viewer } from 'cesium'
 import { onBeforeUnmount, onMounted, onUnmounted, type Ref, ref, shallowRef, watch } from 'vue'
 
+import { createAtmosphere, defaults } from '@/modules/atmosphere/createAtmosphere'
 import { useMapControls } from '@/modules/map/useMapControls'
 
 const initialPosition = Cartesian3.fromDegrees(105, 26, 21_500_000)
@@ -11,6 +12,9 @@ export function useCesiumViewer(
 ) {
   const status = ref<'loading' | 'ready' | 'error'>('loading')
   const showAtmosphere = ref(true)
+  const physicalAtmosphere = ref(false)
+  const atmosphereOptions = ref({ ...defaults })
+  const atmosphereError = ref('')
   const heading = ref(0)
   const pointerCoordinates = ref('—, —')
   const pointerEvents = new AbortController()
@@ -113,12 +117,28 @@ export function useCesiumViewer(
     }
   })
 
-  watch(showAtmosphere, (atmosphereVisible) => {
-    const scene = viewer.value?.scene
-    if (!scene) return
-    if (scene.skyAtmosphere) scene.skyAtmosphere.show = atmosphereVisible
-    scene.globe.showGroundAtmosphere = atmosphereVisible
-    scene.requestRender()
+  watch(viewer, (instance, _, onCleanup) => {
+    if (!instance) return
+    const layer = createAtmosphere(instance.scene)
+    const mode = watch(
+      [showAtmosphere, physicalAtmosphere],
+      ([visible, physical]) => {
+        if (physical) atmosphereError.value = ''
+        try {
+          layer.setMode(visible, physical)
+        } catch (error) {
+          physicalAtmosphere.value = false
+          atmosphereError.value = error instanceof Error ? error.message : '已恢复默认大气。'
+        }
+      },
+      { immediate: true },
+    )
+    const settings = watch(atmosphereOptions, layer.update, { immediate: true })
+    onCleanup(() => {
+      mode()
+      settings()
+      layer.destroy()
+    })
   })
 
   onBeforeUnmount(() => {
@@ -135,6 +155,9 @@ export function useCesiumViewer(
     viewer,
     status,
     showAtmosphere,
+    atmosphereOptions,
+    physicalAtmosphere,
+    atmosphereError,
     heading,
     pointerCoordinates,
     resetView,

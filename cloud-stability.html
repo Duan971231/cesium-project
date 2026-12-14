@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" />
+  <title>体积云 · 逐帧稳定性</title>
+  <style>
+    body {
+      background: #0b1420;
+      color: #dbe5f6;
+      font: 15px system-ui;
+      margin: 3vw;
+    }
+    h1 {
+      font-size: 22px;
+    }
+    #v,
+    .cesium-viewer,
+    .cesium-widget,
+    .cesium-viewer-cesiumWidgetContainer,
+    canvas {
+      width: 1200px;
+      height: 400px;
+    }
+    #v {
+      position: fixed;
+      left: -1400px;
+    }
+    img {
+      width: min(1200px, 100%);
+      display: block;
+      border-radius: 8px;
+    }
+  </style>
+  <h1>体积云 · 逐帧稳定性</h1>
+  <p>积雨云　·　均衡　·　无风　·　高度 600 m　·　仰角 3°　·　航向 294°</p>
+  <p id="result">正在生成云层…</p>
+  <div id="v"></div>
+  <script type="module">
+    import * as C from 'cesium'
+    import { createAtmosphere, defaults } from './src/modules/atmosphere/createAtmosphere'
+    import {
+      createVolumetricCloudLayer,
+      cloudWeatherPresets,
+    } from './src/modules/volumetric-clouds'
+    import { getCloudNoiseAtlas } from './src/modules/volumetric-clouds/noiseAtlas'
+    window.CESIUM_BASE_URL = import.meta.env.BASE_URL + 'cesium/'
+    const result = document.getElementById('result')
+    let v, layer, air
+    try {
+      v = new C.Viewer('v', {
+        baseLayer: false,
+        animation: false,
+        geocoder: false,
+        timeline: false,
+        baseLayerPicker: false,
+        homeButton: false,
+        infoBox: false,
+        sceneModePicker: false,
+        fullscreenButton: false,
+        navigationHelpButton: false,
+        useDefaultRenderLoop: false,
+        contextOptions: { webgl: { preserveDrawingBuffer: true } },
+      })
+      v.scene.rethrowRenderErrors = true
+      v.clock.currentTime = C.JulianDate.fromIso8601('2026-06-20T05:00:00Z')
+      v.camera.setView({
+        destination: C.Cartesian3.fromDegrees(105, 26, 600),
+        orientation: { pitch: C.Math.toRadians(3), heading: C.Math.toRadians(294) },
+      })
+      if (new URLSearchParams(location.search).has('grade')) {
+        air = createAtmosphere(v.scene)
+        air.setMode(true, true)
+        air.update({ ...defaults, gain: 1.15, saturation: 0.9, dither: 1, flare: 0.5 })
+      }
+      const index = air ? 1 : 0
+      const initial = v.scene.postProcessStages.length
+      layer = createVolumetricCloudLayer(v.scene, {
+        ...cloudWeatherPresets[3].values,
+        quality: 'balanced',
+        windSpeed: 0,
+      })
+      layer.setEnabled(true)
+      for (let i = 0; i < 100 && v.scene.postProcessStages.length === initial; i++)
+        await new Promise((r) => setTimeout(r, 100))
+      if (v.scene.postProcessStages.length === initial || !getCloudNoiseAtlas(true))
+        throw Error('增强云层未就绪')
+      const stage = v.scene.postProcessStages.get(index).get(1)
+      const resolve = v.scene.postProcessStages.get(index).get(2)
+      if (!resolve?.name.startsWith('cloud-resolve-')) throw Error('时域重建未启用')
+      const c = document.createElement('canvas')
+      c.width = 1200
+      c.height = 120
+      const ctx = c.getContext('2d', { willReadFrequently: true })
+      let steps = 28
+      stage.uniforms.u_steps = () => steps
+      const historyWeight = resolve.uniforms.u_historyWeight
+      result.textContent = ''
+      for (steps of [28, 18]) {
+        layer.update({ windSpeed: 0 })
+        let prev,
+          total = 0,
+          changed = 0,
+          severe = 0
+        for (let i = 0; i < 57; i++) {
+          await new Promise((r) => setTimeout(r, 12))
+          v.render()
+          if (i < 24) continue
+          if (!resolve.ready || historyWeight() < 0.9) throw Error('历史帧尚未收敛，请重新测试')
+          ctx.drawImage(v.canvas, 0, 74, 1200, 120, 0, 0, 1200, 120)
+          const data = ctx.getImageData(0, 0, 1200, 120).data
+          if (prev)
+            for (let p = 0; p < data.length; p += 4) {
+              const delta = Math.max(
+                Math.abs(prev[p] - data[p]),
+                Math.abs(prev[p + 1] - data[p + 1]),
+                Math.abs(prev[p + 2] - data[p + 2]),
+              )
+              total++
+              changed += delta >= 10
+              severe += delta >= 35
+            }
+          prev = data
+        }
+        const line = document.createElement('p')
+        line.textContent =
+          steps +
+          ' 步基础预算，32 次帧差　｜　跳变 ≥10 为 ' +
+          ((100 * changed) / total).toFixed(3) +
+          '%　｜　≥35 为 ' +
+          ((100 * severe) / total).toFixed(3) +
+          '%'
+        const img = new Image()
+        img.alt = steps + ' 步积雨云'
+        img.src = v.canvas.toDataURL()
+        document.body.append(line, img)
+      }
+      result.textContent = '测量完成 · 每帧比较第 74 至 193 行，取 RGB 最大通道变化'
+    } catch (error) {
+      result.textContent = String(error)
+    } finally {
+      layer?.destroy()
+      air?.destroy()
+      v?.destroy()
+    }
+  </script>
+</html>

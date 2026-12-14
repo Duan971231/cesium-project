@@ -9,13 +9,23 @@ import { ElSelect } from '@/common/elementPlus'
 import FloatingPanel from '@/components/FloatingPanel.vue'
 
 import type { VolumetricCloudOptions } from '../options'
-import { cloudOptionLimits, cloudQualityPresets, defaultCloudOptions } from '../options'
+import {
+  cloudOptionLimits,
+  cloudQualityPresets,
+  cloudWeatherPresets,
+  defaultCloudOptions,
+} from '../options'
 
 defineProps<{ suspended: boolean }>()
 defineEmits<{ close: [] }>()
 const options = defineModel<VolumetricCloudOptions>({ required: true })
 
 type SliderKey = keyof typeof cloudOptionLimits
+
+function matchesPreset(values: (typeof cloudWeatherPresets)[number]['values']) {
+  return Object.entries(values).every(([key, value]) => options.value[key as SliderKey] === value)
+}
+
 type Slider = {
   key: SliderKey
   label: string
@@ -49,6 +59,33 @@ const sliderGroups: { name: string; open?: boolean; sliders: Slider[]; colors?: 
           format: formatPercent,
           hint: '朝太阳方向观察时的提亮强度，随日照影响减弱。',
         },
+        {
+          key: 'shadowStrength',
+          label: '地面云影',
+          format: formatPercent,
+          hint: '均衡和高画质档可用，随日照影响减弱。',
+        },
+        {
+          key: 'aerialPerspective',
+          label: '大气透视',
+          format: formatPercent,
+          hint: '均衡和高画质档可用，控制远处云层的雾化程度。',
+        },
+      ],
+    },
+    {
+      name: '多层云与风场',
+      sliders: [
+        { key: 'stratus', label: '低层云', format: formatPercent },
+        { key: 'cirrus', label: '高空卷云', format: formatPercent },
+        { key: 'turbulence', label: '湍流演化', format: formatPercent },
+        {
+          key: 'windField',
+          label: '风场影响',
+          format: formatPercent,
+          hint: '设为零使用原有东向平流。云层移速为零时暂停。',
+        },
+        { key: 'shafts', label: '云隙光束', format: formatPercent },
       ],
     },
     {
@@ -63,7 +100,7 @@ const sliderGroups: { name: string; open?: boolean; sliders: Slider[]; colors?: 
           key: 'detailStrength',
           label: '边缘细节',
           format: formatMultiplier,
-          hint: '用于均衡和高画质档的近景，移动相机时暂停采样。',
+          hint: '用于均衡和高画质档的近景。',
         },
         { key: 'windSpeed', label: '云层移速', format: (value) => `${value} m/s` },
       ],
@@ -93,6 +130,17 @@ function formatHeight(meters: number) {
   >
     <div class="cloud-controls">
       <p v-if="suspended" role="status">切回 3D 后恢复渲染，可以继续调整参数。</p>
+      <div class="weather-presets" role="group" aria-label="天气预设">
+        <ElButton
+          v-for="preset in cloudWeatherPresets"
+          :key="preset.label"
+          size="small"
+          :aria-pressed="matchesPreset(preset.values)"
+          @click="options = { ...options, ...preset.values }"
+        >
+          {{ preset.label }}
+        </ElButton>
+      </div>
       <label>
         <span>渲染质量</span>
         <ElSelect
@@ -106,6 +154,17 @@ function formatHeight(meters: number) {
       <details v-for="group in sliderGroups" :key="group.name" :open="group.open">
         <summary>{{ group.name }}</summary>
         <div class="group-controls">
+          <label v-if="group.name === '多层云与风场'">
+            <span>风场来源</span>
+            <ElSelect
+              :model-value="options.windSource"
+              :options="[
+                { label: '动态海洋 · 0.25°', value: 'ocean' },
+                { label: '风场动画 · 1°', value: 'gfs' },
+              ]"
+              @change="(windSource) => (options = { ...options, windSource })"
+            />
+          </label>
           <label v-for="slider in group.sliders" :key="slider.key" :title="slider.hint">
             <span>
               {{ slider.label }} <output>{{ slider.format(options[slider.key]) }}</output>
@@ -169,6 +228,26 @@ function formatHeight(meters: number) {
 .cloud-controls label {
   display: grid;
   gap: 5px;
+}
+
+.weather-presets {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.weather-presets .el-button {
+  margin: 0;
+  padding-inline: 2px;
+  background: #17243b;
+  color: #dbe5f6;
+  border-color: #34445e;
+}
+
+.weather-presets .el-button:is(:hover, [aria-pressed='true']) {
+  color: #fff;
+  background: #24578b;
+  border-color: #69b4ff;
 }
 
 .cloud-controls label > span {

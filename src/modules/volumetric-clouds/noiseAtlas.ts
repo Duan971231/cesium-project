@@ -1,7 +1,8 @@
-const size = 32
+import { createCloudFields, fieldSize } from './cloudFields'
+
+const legacySize = 32
 const columns = 8
-const tileSize = size + 2
-let noiseAtlas: HTMLCanvasElement | undefined
+const atlases = new Map<number, HTMLCanvasElement>()
 
 function createNoiseLattice(period: number, seed: number) {
   const values = new Float32Array(period ** 3)
@@ -20,7 +21,7 @@ function createNoiseLattice(period: number, seed: number) {
   const fade = (t: number) => t * t * (3 - 2 * t)
 
   return (x: number, y: number, z: number) => {
-    const frequency = period / size
+    const frequency = period / legacySize
     x *= frequency
     y *= frequency
     z *= frequency
@@ -40,19 +41,24 @@ function createNoiseLattice(period: number, seed: number) {
   }
 }
 
-export function getCloudNoiseAtlas() {
-  if (noiseAtlas) return noiseAtlas
-
-  const canvas = document.createElement('canvas')
-  canvas.width = columns * tileSize
-  canvas.height = (size / columns) * tileSize
-  const context = canvas.getContext('2d')
-  if (!context) throw new Error('无法初始化体积云噪声纹理。')
-
-  const image = context.createImageData(canvas.width, canvas.height)
+function createLegacyFields() {
   const coarse = createNoiseLattice(4, 297590141)
   const medium = createNoiseLattice(8, 924061117)
   const fine = createNoiseLattice(16, 156256417)
+  return (data: Uint8ClampedArray, i: number, x: number, y: number, z: number) => {
+    const a = coarse(x, y, z)
+    const b = medium(x, y, z)
+    const c = fine(x, y, z)
+    data[i] = Math.round(255 * (a * 0.61 + b * 0.27 + c * 0.12))
+    data[i + 1] = Math.round(255 * (b * 0.56 + c * 0.44))
+  }
+}
+
+export function buildAtlasImage(enhanced: boolean) {
+  const size = enhanced ? fieldSize : legacySize
+  const tileSize = size + 2
+  const image = new ImageData(columns * tileSize, (size / columns) * tileSize)
+  const write = enhanced ? createCloudFields() : createLegacyFields()
 
   for (let z = 0; z < size; z++) {
     const tileX = (z % columns) * tileSize
@@ -62,18 +68,47 @@ export function getCloudNoiseAtlas() {
         // Both edges wrap within the slice so hardware bilinear filtering stays inside the tile.
         const sx = (x + size - 1) % size
         const sy = (y + size - 1) % size
-        const a = coarse(sx, sy, z)
-        const b = medium(sx, sy, z)
-        const c = fine(sx, sy, z)
-        const i = ((canvas.height - 1 - tileY - y) * canvas.width + tileX + x) * 4
-        image.data[i] = Math.round(255 * (a * 0.61 + b * 0.27 + c * 0.12))
-        image.data[i + 1] = Math.round(255 * (b * 0.56 + c * 0.44))
+        const i = ((image.height - 1 - tileY - y) * image.width + tileX + x) * 4
+        write(image.data, i, sx, sy, z)
         image.data[i + 3] = 255
       }
     }
   }
 
+  return image
+}
+
+function cacheImage(size: number, image: ImageData) {
+  const canvas = document.createElement('canvas')
+  canvas.width = image.width
+  canvas.height = image.height
+  const context = canvas.getContext('2d')
+  if (!context) throw new Error('无法初始化体积云噪声纹理。')
   context.putImageData(image, 0, 0)
-  noiseAtlas = canvas
+  atlases.set(size, canvas)
   return canvas
+}
+
+export function getCloudNoiseAtlas(enhanced: boolean) {
+  if (enhanced) return atlases.get(fieldSize)
+  return atlases.get(legacySize) ?? cacheImage(legacySize, buildAtlasImage(false))
+}
+
+export function prepareCloudFields(ready: () => void, failed: () => void) {
+  const worker = new Worker(new URL('./noise.worker.ts', import.meta.url), { type: 'module' })
+  worker.onmessage = ({ data }: MessageEvent<ImageData>) => {
+    worker.terminate()
+    try {
+      cacheImage(fieldSize, data)
+    } catch {
+      failed()
+      return
+    }
+    ready()
+  }
+  worker.onerror = worker.onmessageerror = () => {
+    worker.terminate()
+    failed()
+  }
+  return () => worker.terminate()
 }
