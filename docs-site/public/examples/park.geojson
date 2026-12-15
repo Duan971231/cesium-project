@@ -1,0 +1,32 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "id": "A",
+      "properties": { "name": "入口", "visitors": 12 },
+      "geometry": { "type": "Point", "coordinates": [120.01, 30.01] }
+    },
+    {
+      "type": "Feature",
+      "id": "B",
+      "properties": { "name": "步道" },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [[120.01, 30.01], [120.04, 30.02]]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "C",
+      "properties": { "name": "公园，扣除内湖" },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [[120,30], [120.05,30], [120.05,30.05], [120,30.05], [120,30]],
+          [[120.02,30.02], [120.02,30.03], [120.03,30.03], [120.03,30.02], [120.02,30.02]]
+        ]
+      }
+    }
+  ]
+}

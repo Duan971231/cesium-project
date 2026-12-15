@@ -1,0 +1,18 @@
+[
+  {
+    "id": "document", "version": "1.0",
+    "clock": {
+      "interval": "2025-01-01T00:00:00Z/2025-01-01T00:01:00Z",
+      "currentTime": "2025-01-01T00:00:00Z",
+      "multiplier": 1
+    }
+  },
+  {
+    "id": "car-1",
+    "point": { "pixelSize": 14, "color": { "rgba": [0, 220, 255, 255] } },
+    "position": {
+      "epoch": "2025-01-01T00:00:00Z",
+      "cartographicDegrees": [0, 120, 30, 1000, 60, 120.1, 30, 1000]
+    }
+  }
+]

@@ -1,4 +1,13 @@
-import { Cartesian2, Cartesian3, Cartesian4, Color, Material, SceneMode, type Viewer } from 'cesium'
+import {
+  Cartesian2,
+  Cartesian3,
+  Cartesian4,
+  Color,
+  Material,
+  Matrix4,
+  SceneMode,
+  type Viewer,
+} from 'cesium'
 import { computed, type Ref, ref, watch } from 'vue'
 
 import { animateScene } from '@/modules/map/animateScene'
@@ -276,6 +285,8 @@ export function useOcean(viewer: Ref<Viewer | undefined | null>) {
         const uploads = new Map<string, () => void>()
         let timer: number | undefined
         let pendingView = false
+        const lastView = Matrix4.clone(scene.camera.viewMatrix)
+        let wavesMoving = false
         let lastSpan = viewSpan(),
           lastFrame = performance.now(),
           fastUntil = 0
@@ -289,6 +300,7 @@ export function useOcean(viewer: Ref<Viewer | undefined | null>) {
           window.clearTimeout(timer)
           timer = window.setTimeout(() => {
             timer = undefined
+            wavesMoving = false
             scene.requestRender()
           }, 220)
         }
@@ -297,18 +309,23 @@ export function useOcean(viewer: Ref<Viewer | undefined | null>) {
             span = viewSpan()
           const change = Math.abs(Math.log(span / lastSpan))
           const elapsed = Math.max(1, now - lastFrame)
-          if (change > 0.001) {
+          // Track pans and rotations too, including small steps below camera.changed's threshold.
+          const view = scene.camera.viewMatrix
+          const moved = !Matrix4.equals(lastView, view)
+          if (moved) Matrix4.clone(view, lastView)
+          if (change > 0.001 || (mode.value === 'waves' && moved)) {
+            wavesMoving = mode.value === 'waves'
             if (change > 0.012 && change / elapsed > 0.00018) fastUntil = now + 180
             lastSpan = span
             settle()
           }
           lastFrame = now
-          const target = mode.value === 'dynamic' && now < fastUntil ? 0 : 1
+          const target = wavesMoving || (mode.value === 'dynamic' && now < fastUntil) ? 0 : 1
           const step = Math.min(1, elapsed / (target ? 200 : 80))
           u.motionDetail = target
             ? Math.min(1, u.motionDetail + step)
             : Math.max(0, u.motionDetail - step)
-          if (u.motionDetail < 1) scene.requestRender()
+          if (u.motionDetail !== target || (!target && !wavesMoving)) scene.requestRender()
           scale()
           // A slow frame can outlast the debounce timer. Recheck the camera
           // here before dispatching work for a view that is already obsolete.
@@ -338,10 +355,13 @@ export function useOcean(viewer: Ref<Viewer | undefined | null>) {
           (upload) => enqueue('coast', upload),
         )
         dispose.push(coast.destroy)
+        // Decide motion quality before the wave mesh's preRender callback.
+        dispose.push(scene.preRender.addEventListener(render))
         dispose.push(
           watch(
             mode,
             (kind, _, stop) => {
+              wavesMoving = false
               waveStatus.value = ''
               if (kind === 'waves') {
                 try {
@@ -350,6 +370,7 @@ export function useOcean(viewer: Ref<Viewer | undefined | null>) {
                       scene,
                       material,
                       () => waves.value,
+                      () => wavesMoving,
                       (message) => {
                         waveStatus.value = message
                       },
@@ -451,7 +472,6 @@ export function useOcean(viewer: Ref<Viewer | undefined | null>) {
           scene.camera.moveEnd.addEventListener(settle),
           scene.camera.changed.addEventListener(settle),
           scene.morphComplete.addEventListener(settle),
-          scene.preRender.addEventListener(render),
         )
         dispose.push(
           watch(

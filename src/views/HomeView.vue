@@ -1,5 +1,18 @@
 <script setup lang="ts">
+import { onMounted, onUnmounted } from 'vue'
 import { RouterLink } from 'vue-router'
+
+import { scheduleGlobePreload } from '@/router/globe'
+
+let cancelPreload: (() => void) | undefined
+onMounted(() => {
+  cancelPreload = scheduleGlobePreload()
+})
+onUnmounted(() => cancelPreload?.())
+
+const docsBase = (
+  import.meta.env.VITE_DOCS_URL?.trim() || `${import.meta.env.BASE_URL}docs-content/`
+).replace(/\/$/, '')
 </script>
 
 <template>
@@ -16,16 +29,30 @@ import { RouterLink } from 'vue-router'
       </div>
       <div class="cover-copy">
         <div class="cover-heading">
-          <h1 id="welcome-title">地图<span>工作台</span></h1>
-          <p>探索三维地理可视化与空间分析在不同行业中的应用。</p>
+          <h1 id="welcome-title">山海<span>集</span></h1>
+          <p>用 Cesium 构建三维地球，从第一张底图到全球风场。</p>
         </div>
         <div class="actions">
-          <RouterLink class="enter-button" :to="{ name: 'globe' }"
-            >进入工作台 <span aria-hidden="true">→</span></RouterLink
+          <a
+            class="enter-button"
+            :href="`${docsBase}/guide/intro.html`"
+            target="_blank"
+            rel="noopener"
           >
-          <RouterLink class="docs-link" :to="{ name: 'docs' }" target="_blank" rel="noopener">
-            查看文档
-          </RouterLink>
+            学习文档 <span aria-hidden="true">→</span>
+          </a>
+          <a
+            class="docs-link"
+            :href="`${docsBase}/api/reference.html`"
+            target="_blank"
+            rel="noopener"
+          >
+            API 速查
+          </a>
+          <a class="docs-link" :href="`${docsBase}/cases.html`" target="_blank" rel="noopener">
+            案例中心
+          </a>
+          <RouterLink class="docs-link" :to="{ name: 'globe' }">地图工作台</RouterLink>
         </div>
       </div>
     </section>
@@ -125,7 +152,7 @@ h1 span {
   color: #debed8;
 }
 .cover-heading p {
-  contain: inline-size;
+  max-width: 24em;
   margin: 24px 0 0;
   line-height: 1.85;
   color: #c4c9da;

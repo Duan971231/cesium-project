@@ -1,0 +1,151 @@
+export const guideSidebar = [
+  {
+    text: '从零开始',
+    collapsed: false,
+    items: [
+      { text: '认识 Cesium 与学习路线', link: '/guide/intro' },
+      { text: '读懂第一段地图代码', link: '/guide/basics' },
+    ],
+  },
+  {
+    text: '基础篇',
+    collapsed: false,
+    items: [
+      { text: '第一个三维地球', link: '/guide/start' },
+      { text: '地球、经纬度与高程', link: '/guide/gis' },
+      { text: '坐标转换', link: '/guide/coordinates' },
+      { text: '理解场景与控件', link: '/guide/scene' },
+      { text: '相机和视角', link: '/guide/camera' },
+      { text: '底图与影像', link: '/guide/imagery' },
+      { text: '地形采样', link: '/guide/terrain' },
+      { text: '点、线、面与文字', link: '/guide/draw' },
+    ],
+  },
+  {
+    text: '进阶篇',
+    collapsed: false,
+    items: [
+      { text: '鼠标事件与拾取', link: '/guide/events' },
+      { text: '数据源与集合', link: '/guide/source' },
+      { text: '时间与动态属性', link: '/guide/time' },
+      { text: '局部坐标与模型姿态', link: '/guide/transforms' },
+      { text: '模型与城市瓦片', link: '/guide/models' },
+    ],
+  },
+  {
+    text: '高级篇',
+    collapsed: false,
+    items: [
+      { text: 'Geometry 与 Appearance', link: '/guide/primitive' },
+      { text: '材质与纹理', link: '/guide/material' },
+      { text: 'GLSL 与后处理', link: '/guide/shader' },
+      { text: '距离与面积', link: '/guide/analysis' },
+    ],
+  },
+  {
+    text: '数据篇',
+    collapsed: false,
+    items: [
+      { text: '读懂空间数据', link: '/guide/formats' },
+      { text: 'GeoJSON', link: '/guide/geojson' },
+      { text: 'Shapefile 与 TopoJSON', link: '/guide/vector' },
+      { text: 'KML、KMZ 与 GML', link: '/guide/xml' },
+      { text: 'GeoTIFF、DEM 与高程', link: '/guide/raster' },
+      { text: 'Quantized Mesh 与高度图', link: '/guide/mesh' },
+      { text: 'glTF、GLB 与模型交换', link: '/guide/gltf' },
+      { text: '3D Tiles', link: '/guide/tiles' },
+      { text: 'CZML', link: '/guide/czml' },
+      { text: '点云 LAS、LAZ 与 PLY', link: '/guide/cloud' },
+      { text: 'NetCDF 与 GRIB', link: '/guide/weather' },
+      { text: 'XYZ、TMS 与 MVT', link: '/guide/matrix' },
+      { text: 'WMS、WMTS、WFS、WCS', link: '/guide/services' },
+    ],
+  },
+  {
+    text: '原理篇',
+    collapsed: false,
+    items: [
+      { text: '从顶点到像素', link: '/guide/render' },
+      { text: '瓦片与屏幕误差', link: '/guide/lod' },
+    ],
+  },
+  {
+    text: '工程篇',
+    collapsed: false,
+    items: [
+      { text: 'npm、Vite 与 TypeScript', link: '/guide/vite' },
+      { text: 'Vue 组件生命周期', link: '/guide/vue' },
+      { text: '性能与排错', link: '/guide/debug' },
+    ],
+  },
+]
+
+export const apiSidebar = [
+  {
+    text: 'API 速查',
+    collapsed: false,
+    items: [
+      { text: '按任务查 API', link: '/api/reference' },
+      { text: '枚举与单位', link: '/api/enums' },
+    ],
+  },
+  {
+    text: '核心对象',
+    collapsed: false,
+    items: [
+      { text: 'Viewer', link: '/api/Viewer' },
+      { text: 'CesiumWidget', link: '/api/CesiumWidget' },
+      { text: 'Scene', link: '/api/Scene' },
+      { text: 'Globe', link: '/api/Globe' },
+      { text: 'Camera', link: '/api/Camera' },
+      { text: 'Clock', link: '/api/Clock' },
+      { text: 'JulianDate', link: '/api/JulianDate' },
+      { text: 'Event', link: '/api/Event' },
+      { text: 'Color', link: '/api/Color' },
+      { text: 'Resource', link: '/api/Resource' },
+    ],
+  },
+  {
+    text: '坐标与数学',
+    collapsed: false,
+    items: [
+      { text: 'Cartesian2', link: '/api/Cartesian2' },
+      { text: 'Cartesian3', link: '/api/Cartesian3' },
+      { text: 'Cartesian4', link: '/api/Cartesian4' },
+      { text: 'Cartographic', link: '/api/Cartographic' },
+      { text: 'Ellipsoid', link: '/api/Ellipsoid' },
+      { text: 'Rectangle', link: '/api/Rectangle' },
+      { text: 'Matrix3', link: '/api/Matrix3' },
+      { text: 'Matrix4', link: '/api/Matrix4' },
+      { text: 'Quaternion', link: '/api/Quaternion' },
+      { text: 'HeadingPitchRoll', link: '/api/HeadingPitchRoll' },
+      { text: 'Transforms', link: '/api/Transforms' },
+      { text: 'Math', link: '/api/Math' },
+    ],
+  },
+  {
+    text: '图层与数据',
+    collapsed: false,
+    items: [
+      { text: 'UrlTemplateImageryProvider', link: '/api/UrlTemplateImageryProvider' },
+      { text: 'ImageryLayer', link: '/api/ImageryLayer' },
+      { text: 'CesiumTerrainProvider', link: '/api/CesiumTerrainProvider' },
+      { text: 'GeoJsonDataSource', link: '/api/GeoJsonDataSource' },
+      { text: 'Cesium3DTileset', link: '/api/Cesium3DTileset' },
+    ],
+  },
+  {
+    text: '实体与图形',
+    collapsed: false,
+    items: [
+      { text: 'Entity', link: '/api/Entity' },
+      { text: 'PointGraphics', link: '/api/PointGraphics' },
+      { text: 'PolylineGraphics', link: '/api/PolylineGraphics' },
+      { text: 'PolygonGraphics', link: '/api/PolygonGraphics' },
+      { text: 'LabelGraphics', link: '/api/LabelGraphics' },
+      { text: 'BillboardGraphics', link: '/api/BillboardGraphics' },
+      { text: 'ModelGraphics', link: '/api/ModelGraphics' },
+      { text: 'Primitive', link: '/api/Primitive' },
+    ],
+  },
+]

@@ -36,7 +36,6 @@ interface Engine {
   VertexArray: new (options: Options) => Resource
   Buffer: {
     createVertexBuffer(options: Options): Resource
-    createIndexBuffer(options: Options): Resource
   }
   ComputeCommand: new (options: Options) => Compute
   DrawCommand: new (options: Options) => unknown

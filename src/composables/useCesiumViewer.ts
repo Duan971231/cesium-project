@@ -9,8 +9,20 @@ const initialPosition = Cartesian3.fromDegrees(105, 26, 21_500_000)
 export function useCesiumViewer(
   container: Ref<HTMLElement | null>,
   credits: Ref<HTMLElement | null>,
+  navigationStart: number,
 ) {
+  const stages = ['route', 'viewer', 'first-frame', 'tiles-ready'] as const
+  for (const stage of stages) performance.clearMeasures('globe:' + stage)
+  function measure(stage: (typeof stages)[number], start = navigationStart) {
+    const name = 'globe:' + stage
+    const end = performance.now()
+    performance.measure(name, { start, end })
+    if (import.meta.env.DEV) console.debug(name, Math.round(end - start), 'ms')
+  }
+  measure('route')
   const status = ref<'loading' | 'ready' | 'error'>('loading')
+  const loadingImagery = ref(false)
+  let stopStartup: (() => void) | undefined
   const showAtmosphere = ref(true)
   const physicalAtmosphere = ref(false)
   const atmosphereOptions = ref({ ...defaults })
@@ -46,6 +58,7 @@ export function useCesiumViewer(
     try {
       if (!container.value || !credits.value || disposed) return
 
+      const viewerStart = performance.now()
       const instance = new Viewer(container.value, {
         // 允许背景图示例透过透明场景显示画布背景。
         contextOptions: { webgl: { alpha: true } },
@@ -64,6 +77,7 @@ export function useCesiumViewer(
         requestRenderMode: false,
       })
       viewer.value = instance
+      measure('viewer', viewerStart)
 
       const { scene, camera, canvas } = instance
       const pixel = new Cartesian2()
@@ -107,7 +121,42 @@ export function useCesiumViewer(
       instance.scene.morphComplete.addEventListener(updateCamera)
       resetView()
 
-      status.value = 'ready'
+      // 队列初始也为空，必须先观察到瓦片请求，避免误报底图就绪。
+      let sawTiles = false
+      let timeout: number | undefined
+      const initialMap = mapControls.baseMap.value
+      const removeFrame = scene.postRender.addEventListener(() => {
+        if (status.value === 'loading') {
+          status.value = 'ready'
+          loadingImagery.value = true
+          measure('first-frame')
+          // 页面处于后台时首帧可能延迟。只限制辅助提示，不把超时记为成功。
+          timeout = window.setTimeout(() => stopStartup?.(), 20000)
+        }
+        if (
+          mapControls.imageryError.value ||
+          !mapControls.showImagery.value ||
+          mapControls.baseMap.value !== initialMap
+        ) {
+          stopStartup?.()
+        } else if (!scene.globe.tilesLoaded) {
+          sawTiles = true
+        } else if (sawTiles) {
+          measure('tiles-ready')
+          stopStartup?.()
+        }
+      })
+      const removeError = scene.renderError.addEventListener(() => {
+        if (status.value === 'loading') status.value = 'error'
+        stopStartup?.()
+      })
+      stopStartup = () => {
+        window.clearTimeout(timeout)
+        removeFrame()
+        removeError()
+        loadingImagery.value = false
+        stopStartup = undefined
+      }
     } catch (error) {
       if (disposed) return
       viewer.value?.destroy()
@@ -143,6 +192,7 @@ export function useCesiumViewer(
 
   onBeforeUnmount(() => {
     disposed = true
+    stopStartup?.()
     pointerEvents.abort()
   })
 
@@ -154,6 +204,7 @@ export function useCesiumViewer(
   return {
     viewer,
     status,
+    loadingImagery,
     showAtmosphere,
     atmosphereOptions,
     physicalAtmosphere,

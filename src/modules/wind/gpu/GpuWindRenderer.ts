@@ -4,7 +4,6 @@ import {
   Cartesian3,
   Cartesian4,
   ComponentDatatype,
-  IndexDatatype,
   Math as CesiumMath,
   Matrix4,
   PixelDatatype,
@@ -17,6 +16,7 @@ import {
   WebMercatorProjection,
 } from 'cesium'
 
+import { paletteColors, particleCounts, trailLengths, type WindOptions } from '../options'
 import type { WindField } from '../WindField'
 
 import {
@@ -30,12 +30,17 @@ import {
 } from './engine'
 import { computeFragment, computeVertex, drawFragment, drawVertex } from './shaders'
 
-const historySize = 16
+function rgb(hex: string) {
+  const value = parseInt(hex.slice(1), 16)
+  return new Cartesian3((value >> 16) / 255, ((value >> 8) & 255) / 255, (value & 255) / 255)
+}
 
 /** GPU advection and bounded geographic history; camera moves never recreate particle state. */
 export class GpuWindRenderer {
-  density = 4096
-  speed = 1
+  private colors: Cartesian3[] = []
+  private readonly domain = new Cartesian2()
+  private readonly displayRange = new Cartesian2()
+  private configuredHistory = 0
   private readonly context: Context
   private readonly resources: Resource[] = []
   private readonly viewProjection = new Matrix4()
@@ -54,7 +59,7 @@ export class GpuWindRenderer {
   private drawProgram!: Program
   private compute!: Compute
   private drawCommand: unknown
-  private side = 0
+  private rows = 0
   private configuredDensity = 0
   private dt = 0
   private time = 0
@@ -67,7 +72,8 @@ export class GpuWindRenderer {
 
   constructor(
     private readonly viewer: Viewer,
-    private readonly field: WindField,
+    field: WindField,
+    private options: WindOptions,
   ) {
     this.context = (viewer.scene as unknown as { context: Context }).context
     if (!this.context.webgl2 || !this.context.colorBufferFloat) {
@@ -79,12 +85,23 @@ export class GpuWindRenderer {
     this.uniforms = {
       u_state: () => this.readTexture,
       u_wind: () => this.windTexture,
-      u_side: () => this.side,
-      u_history: () => historySize,
-      u_historySize: () => historySize,
+      u_rows: () => this.rows,
+      u_historySize: () => this.configuredHistory,
+      u_dropRate: () => this.options.dropRate,
+      u_dropRateBump: () => this.options.dropRateBump,
+      u_opacity: () => this.options.opacity / 100,
+      u_domain: () => this.domain,
+      u_displayRange: () => this.displayRange,
+      u_color0: () => this.colors[0],
+      u_color1: () => this.colors[1],
+      u_color2: () => this.colors[2],
+      u_color3: () => this.colors[3],
+      u_color4: () => this.colors[4],
+      u_color5: () => this.colors[5],
       u_dt: () => this.dt,
       u_time: () => this.time,
-      u_scale: () => Math.max(viewer.camera.positionCartographic.height, 10) * 0.012 * this.speed,
+      u_scale: () =>
+        Math.max(viewer.camera.positionCartographic.height, 10) * 0.012 * this.options.speed,
       u_shift: () => this.shift,
       u_grid: () => this.grid,
       u_gridSize: () => this.gridSize,
@@ -97,9 +114,10 @@ export class GpuWindRenderer {
       u_cameraMapX: () => viewer.camera.positionWC.y,
       u_cameraScaled: () => this.scaledCamera,
       u_inverseRadii: () => viewer.scene.ellipsoid.oneOverRadii,
-      u_height: () => 5000,
+      u_height: () => this.options.height,
       u_viewport: () => this.viewport,
-      u_lineWidth: () => (1.8 * viewer.canvas.width) / Math.max(viewer.canvas.clientWidth, 1),
+      u_lineWidth: () =>
+        (this.options.width * viewer.canvas.width) / Math.max(viewer.canvas.clientWidth, 1),
     }
     try {
       this.windTexture = this.texture(h.nx, h.ny, field.createTextureData(), true)
@@ -115,12 +133,13 @@ export class GpuWindRenderer {
         context: this.context,
         vertexShaderSource: drawVertex,
         fragmentShaderSource: drawFragment,
-        attributeLocations: { a_particle: 0, a_trail: 1 },
+        attributeLocations: { a_trail: 0 },
       })
       this.resources.push(this.drawProgram)
-      // Compile before adding to the scene so unsupported shaders can cleanly fall back.
+      // Compile before adding to the scene to report errors before starting animation.
       void this.computeProgram.allUniforms
       void this.drawProgram.allUniforms
+      this.configure(options)
       this.allocateParticles()
       this.compute = new Gpu.ComputeCommand({
         owner: this,
@@ -160,17 +179,30 @@ export class GpuWindRenderer {
     })
   }
 
+  configure(options: WindOptions, colors = paletteColors(options)) {
+    this.options = options
+    this.colors = colors.map(rgb)
+    ;[this.domain.x, this.domain.y] = options.domain
+    ;[this.displayRange.x, this.displayRange.y] = options.displayRange
+    this.viewer.scene.requestRender()
+  }
+
   private allocateParticles() {
+    const { density, history } = this.options
+    if (!particleCounts.includes(density) || !trailLengths.includes(history))
+      throw new Error('不支持的风场粒子数量或拖尾长度')
     this.readTexture?.destroy()
     this.writeTexture?.destroy()
     this.vertexArray?.destroy()
-    this.vertexArray = undefined
-    this.configuredDensity = Math.max(256, Math.min(16384, Math.round(this.density)))
-    this.side = Math.ceil(Math.sqrt(this.configuredDensity))
-    const height = this.side * historySize
-    const values = new Float32Array(this.side * height * 4)
-    this.readTexture = this.texture(this.side, height, values)
-    this.writeTexture = this.texture(this.side, height, values)
+    this.configuredDensity = density
+    this.configuredHistory = history
+    // Stack near-square layers so even 100k × 32 samples fit inside 2048².
+    const width = Math.ceil(Math.sqrt(density * history))
+    this.rows = Math.ceil(density / width)
+    const height = this.rows * history
+    const values = new Float32Array(width * height * 4)
+    this.readTexture = this.texture(width, height, values)
+    this.writeTexture = this.texture(width, height, values)
     const check = new Gpu.Framebuffer({
       context: this.context,
       colorTextures: [this.readTexture],
@@ -180,56 +212,35 @@ export class GpuWindRenderer {
     check.destroy()
     if (status !== 0x8cd5) throw new Error('GPU 浮点帧缓冲不可用')
 
-    const vertexCount = this.configuredDensity * historySize * 2
-    const vertices = new Float32Array(vertexCount * 4)
-    const indices = new Uint32Array(this.configuredDensity * (historySize - 1) * 6)
-    let cursor = 0
-    for (let particle = 0; particle < this.configuredDensity; particle++) {
-      for (let slot = 0; slot < historySize; slot++) {
-        for (let edge = 0; edge < 2; edge++) {
-          const offset = ((particle * historySize + slot) * 2 + edge) * 4
-          vertices[offset] = ((particle % this.side) + 0.5) / this.side
-          vertices[offset + 1] = (Math.floor(particle / this.side) + 0.5) / this.side
-          vertices[offset + 2] = slot
-          vertices[offset + 3] = edge === 0 ? -1 : 1
-        }
-        if (slot < historySize - 1) {
-          const a = (particle * historySize + slot) * 2
-          indices.set([a, a + 1, a + 2, a + 1, a + 3, a + 2], cursor)
-          cursor += 6
-        }
-      }
+    // One shared strip. gl_InstanceID addresses the particle in the state texture.
+    const vertices = new Float32Array(history * 4)
+    for (let slot = 0; slot < history; slot++) {
+      vertices.set([slot, -1, slot, 1], slot * 4)
     }
     const vertexBuffer = Gpu.Buffer.createVertexBuffer({
       context: this.context,
       typedArray: vertices,
       usage: Gpu.BufferUsage.STATIC_DRAW,
     })
-    const indexBuffer = Gpu.Buffer.createIndexBuffer({
-      context: this.context,
-      typedArray: indices,
-      usage: Gpu.BufferUsage.STATIC_DRAW,
-      indexDatatype: IndexDatatype.UNSIGNED_INT,
-    })
     this.vertexArray = new Gpu.VertexArray({
       context: this.context,
-      indexBuffer,
-      attributes: [0, 1].map((index) => ({
-        index,
-        vertexBuffer,
-        componentDatatype: ComponentDatatype.FLOAT,
-        componentsPerAttribute: 2,
-        offsetInBytes: index * 8,
-        strideInBytes: 16,
-      })),
+      attributes: [
+        {
+          index: 0,
+          vertexBuffer,
+          componentDatatype: ComponentDatatype.FLOAT,
+          componentsPerAttribute: 2,
+        },
+      ],
     })
     this.drawCommand = new Gpu.DrawCommand({
       owner: this,
       vertexArray: this.vertexArray,
       shaderProgram: this.drawProgram,
       uniformMap: this.uniforms,
-      primitiveType: PrimitiveType.TRIANGLES,
-      count: indices.length,
+      primitiveType: PrimitiveType.TRIANGLE_STRIP,
+      count: history * 2,
+      instanceCount: density,
       pass: Gpu.Pass.TRANSLUCENT,
       cull: false,
       renderState: Gpu.RenderState.fromCache({
@@ -280,11 +291,14 @@ export class GpuWindRenderer {
       this.viewer.scene.mode === SceneMode.MORPHING
     )
       return
-    if (this.configuredDensity !== Math.max(256, Math.min(16384, Math.round(this.density))))
+    if (
+      this.configuredDensity !== this.options.density ||
+      this.configuredHistory !== this.options.history
+    )
       this.allocateParticles()
     this.updateView()
     const now = performance.now()
-    if (now - this.lastStep >= 1000 / 30) {
+    if (this.options.playing && now - this.lastStep >= 1000 / 30) {
       this.dt = this.lastStep ? Math.min((now - this.lastStep) / 1000, 0.067) : 1 / 30
       this.lastStep = now
       this.time += this.dt
@@ -299,7 +313,7 @@ export class GpuWindRenderer {
 
   private animate = (now: number) => {
     if (this.destroyed) return
-    if (!document.hidden && now - this.lastRequest >= 1000 / 30) {
+    if (this.options.playing && !document.hidden && now - this.lastRequest >= 1000 / 30) {
       this.lastRequest = now
       this.viewer.scene.requestRender()
     }

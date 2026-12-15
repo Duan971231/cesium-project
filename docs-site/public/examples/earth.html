@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>第一张三维地图</title>
+    <link
+      rel="stylesheet"
+      href="https://cdn.jsdelivr.net/npm/cesium@1.144.0/Build/Cesium/Widgets/widgets.css"
+    />
+    <style>
+      html,
+      body,
+      #earth {
+        width: 100%;
+        height: 100%;
+        margin: 0;
+      }
+    </style>
+    <script src="https://cdn.jsdelivr.net/npm/cesium@1.144.0/Build/Cesium/Cesium.js"></script>
+  </head>
+  <body>
+    <div id="earth"></div>
+    <script>
+      const viewer = new Cesium.Viewer('earth', {
+        baseLayerPicker: false,
+        baseLayer: false,
+        geocoder: false,
+        timeline: false,
+        animation: false,
+      })
+      viewer.scene.globe.baseColor = Cesium.Color.DARKSLATEBLUE
+      viewer.entities.add({
+        position: Cesium.Cartesian3.fromDegrees(120, 30, 0),
+        point: { pixelSize: 14, color: Cesium.Color.GOLD },
+      })
+      viewer.camera.setView({
+        destination: Cesium.Cartesian3.fromDegrees(120, 30, 12000000),
+      })
+      // 后续练习放在这里
+    </script>
+  </body>
+</html>

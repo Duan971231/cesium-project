@@ -1,9 +1,8 @@
 # Wind rendering
 
-The default renderer uses WebGL 2 GPU advection and geographic history. Auto mode
-falls back to the existing independent Canvas renderer if float render targets or
-shader compilation are unavailable. The selector also permits explicit GPU/Canvas
-comparison. No additional npm dependency or duplicate Cesium engine is introduced.
+The wind layer requires WebGL 2 and floating-point render targets. Initialization
+or rendering failures disable the layer and show an error. Settings live in memory
+for the current view. No additional dependency is required.
 
 ## Design references
 
@@ -26,28 +25,27 @@ APIs require regression checks when upgrading Cesium.
 1. Pack the downloaded north-to-south U/V grid into an RGBA float texture once.
    Longitude is periodic; manual bilinear interpolation crosses the 359°/0° seam.
 2. Compute midpoint integration on the GPU, targeting about 30 simulation steps/s.
-   Read/write state textures alternate. They also contain 16 geographic snapshots,
-   sampled about every 80 ms, giving about 1.2 seconds of history.
-3. Draw an indexed ribbon mesh. Shaders project the history for 3D, 2D and Columbus
+   Read/write state textures alternate. They contain 4–32 geographic snapshots
+   sampled about every 80 ms (16 by default).
+3. Draw a shared instanced triangle strip. Shaders project the history for 3D, 2D and Columbus
    view, feather line edges, fade old samples and apply wind-speed colors.
 4. Per-particle birth markers prevent connecting old trails to newly seeded heads.
    Out-of-view/expired particles respawn individually. Camera movement updates only
    matrices and spawn bounds; it does not allocate/reset the particle textures.
 5. The layer uses the globe's depth testing and Cesium's derived log-depth shaders.
-   The visual surface offset is 5 km to reduce terrain intersections; the data is
+   The visual surface offset defaults to 1 km to reduce terrain intersections; the data is
    still GFS **10 m wind**, not an atmospheric vertical profile.
 
-Default density is 4096, configurable from 256 to 16384 on GPU. Canvas is capped
-at 3000. Density changes intentionally recreate particle state; slider changes are
-committed on release. Camera/zoom/mode changes preserve the existing state.
+Density presets span 4,096–100,000 particles (default 16,384). Changing count
+or history length rebuilds particle state. Pausing freezes simulation and disables
+those two controls. Camera and appearance changes keep the same particles.
+At 16,384 × 16, both RGBA32F textures together use 8 MiB. At 100,000 × 32
+they require about 98 MiB, excluding staging arrays, wind data and driver overhead.
 
-At 4096 particles the two 64×1024 RGBA32F state textures use about 2 MiB in total;
-geometry, indices, wind texture and driver allocations are additional.
-
-GPU animation shares Cesium's render loop and requests frames only while enabled.
-Canvas animation uses its own overlay without requesting globe renders. GPU
-simulation rate is independent of interaction render frequency. Both paths release
-resources and callbacks when disabled or when the route is left.
+Speed colors and filtering initially span zero to the rounded-up maximum grid
+speed in m/s. The color domain clamps colors at its ends. The display range
+hides samples outside its limits. Custom colors share the legend's six stops.
+The extra reset probability decreases linearly to zero at 10 m/s.
 
 ## Verification
 
@@ -60,12 +58,9 @@ including repeated enable/disable, mode changes, resizing and density changes.
 
 The panel shows browser animation-frame cadence and P95 frame interval, including
 map activity. This is not GPU timer-query duration or the number of wind simulation
-steps. Compare the two paths with identical particle counts, imagery, window size
-and camera operations. Targets such as a frame interval below 33.3 ms are acceptance
-goals, not hardware-independent guarantees. Globe imagery network load may affect
-initial measurements. The static GFS sample does not auto-update.
+steps. The static GFS sample does not auto-update.
 
-## Browser validation, 2026-11-24
+## Historical browser validation, 2026-11-24
 
 Verified actual GPU shader compilation, visible curved trails in 3D/2D/Columbus
 view, dragging, zooming, renderer switching, repeated enable/disable and no console

@@ -53,8 +53,12 @@ function grid(lon: number, lat: number, radius: number, cells: number) {
       positions[index * 3 + 2] = point.z
       if (i < cells && j < cells) {
         const next = index + cells + 1
-        indices.set([index, index + 1, next, next, index + 1, next + 1], cursor)
-        cursor += 6
+        indices[cursor++] = index
+        indices[cursor++] = index + 1
+        indices[cursor++] = next
+        indices[cursor++] = next
+        indices[cursor++] = index + 1
+        indices[cursor++] = next + 1
       }
     }
   const attributes = new GeometryAttributes()
@@ -98,6 +102,7 @@ export function createWaves(
   scene: Scene,
   base: Material,
   options: () => typeof defaults,
+  moving: () => boolean,
   status: (s: string) => void,
 ) {
   const sample = sampler(),
@@ -169,6 +174,13 @@ export function createWaves(
     if (scene.mode === SceneMode.SCENE2D)
       return fallback('2D 使用动态水面，返回立体视图后自动恢复。')
     if (scene.mode === SceneMode.MORPHING) return fallback('正在切换视图…')
+    // Retain one mesh for reuse, but skip picking, canvas reads and geometry builds in transit.
+    if (moving()) {
+      if (primitive) primitive.show = false
+      b.swellLook.w = 0
+      status('视角移动中，暂时显示动态水面。')
+      return
+    }
     const o = options(),
       camera = scene.camera,
       alt = Math.max(1, camera.positionCartographic.height)
@@ -247,7 +259,8 @@ export function createWaves(
     const windSpeed = (Math.hypot(windX, windY) * o.windGain) / 100
     const angle = o.wind ? Math.atan2(windX, windY) : b.bearing
     const gain = o.wind ? Math.min(1.6, windSpeed / 9) : 1
-    const fade = Math.min(1, (limit - alt) / (limit * 0.45))
+    if (primitive) primitive.show = true
+    const fade = Math.min(1, (limit - alt) / (limit * 0.45)) * b.motionDetail
     v.waveShape = new Cartesian4(
       (o.heightCm / 200) * gain,
       o.wavelength,

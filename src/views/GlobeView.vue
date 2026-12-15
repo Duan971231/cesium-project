@@ -1,11 +1,10 @@
 <script setup lang="ts">
 import 'element-plus/es/components/message/style/css'
 import 'element-plus/es/components/select/style/css'
-import 'element-plus/es/components/slider/style/css'
 import 'element-plus/es/components/switch/style/css'
 import 'cesium/Build/Cesium/Widgets/widgets.css'
 
-import { ElButton, ElMessage, ElSlider, ElSwitch } from 'element-plus'
+import { ElButton, ElMessage, ElSwitch } from 'element-plus'
 import { computed, defineAsyncComponent, reactive, ref, useTemplateRef, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 
@@ -15,19 +14,23 @@ import AppIcon from '@/components/AppIcon.vue'
 import FloatingPanel from '@/components/FloatingPanel.vue'
 import FrameRatePanel from '@/components/FrameRatePanel.vue'
 import { useCesiumViewer } from '@/composables/useCesiumViewer'
+import { useLazyLayer } from '@/composables/useLazyLayer'
 import type { Environment } from '@/modules/atmosphere/environment'
-import GridPanel from '@/modules/grid/GridPanel.vue'
-import { useGrid } from '@/modules/grid/useGrid'
 import { baseMaps, sceneModes } from '@/modules/map/useMapControls'
-import OceanPanel from '@/modules/ocean/OceanPanel.vue'
-import { useOcean } from '@/modules/ocean/useOcean'
-import PlotPanel from '@/modules/plot/components/PlotPanel.vue'
-import { RegionScreenshot } from '@/modules/screenshot'
-import VolumetricCloudPanel from '@/modules/volumetric-clouds/components/VolumetricCloudPanel.vue'
-import { useVolumetricClouds } from '@/modules/volumetric-clouds/useVolumetricClouds'
-import { useWindLayer } from '@/modules/wind/useWindLayer'
+
+const GridPanel = defineAsyncComponent(() => import('@/modules/grid/GridPanel.vue'))
+const OceanPanel = defineAsyncComponent(() => import('@/modules/ocean/OceanPanel.vue'))
+const PlotPanel = defineAsyncComponent(() => import('@/modules/plot/components/PlotPanel.vue'))
+const RegionScreenshot = defineAsyncComponent(
+  () => import('@/modules/screenshot/components/RegionScreenshot.vue'),
+)
+const VolumetricCloudPanel = defineAsyncComponent(
+  () => import('@/modules/volumetric-clouds/components/VolumetricCloudPanel.vue'),
+)
+const WindPanel = defineAsyncComponent(() => import('@/modules/wind/WindPanel.vue'))
 
 const route = useRoute()
+const navigationStart = route.meta['globeStart']
 const initialDemo = computed(() => {
   const demo = route.query['demo']
   return typeof demo === 'string' ? demo : ''
@@ -56,6 +59,14 @@ const AtmospherePanel = defineAsyncComponent(
   () => import('@/modules/atmosphere/AtmospherePanel.vue'),
 )
 const gridSettings = ref(false)
+const plotMounted = ref(false)
+watch(
+  () => tools.plot,
+  (open) => {
+    if (open) plotMounted.value = true
+  },
+  { once: true },
+)
 
 const GeoJsonDemoPanel = defineAsyncComponent(
   () => import('@/modules/vector/components/GeoJsonDemoPanel.vue'),
@@ -67,6 +78,7 @@ const CesiumDemoPanel = defineAsyncComponent(
 const {
   viewer,
   status,
+  loadingImagery,
   showImagery,
   showAtmosphere,
   atmosphereOptions,
@@ -84,44 +96,76 @@ const {
   sceneMode,
   morphing,
   setSceneMode,
-} = useCesiumViewer(useTemplateRef('globe'), useTemplateRef('credits'))
+} = useCesiumViewer(
+  useTemplateRef('globe'),
+  useTemplateRef('credits'),
+  typeof navigationStart === 'number' ? navigationStart : performance.now(),
+)
 
 const {
-  showWind,
-  windLoading,
-  windError,
-  windTimeLabel,
-  windDensity,
-  windSpeed,
-  windEngine,
-  windBackend,
-  windWarning,
-  windDensityMax,
-  windFps,
-  windFrameInterval,
-  windP95,
-} = useWindLayer(viewer, useTemplateRef('windCanvas'))
+  active: showWind,
+  layer: wind,
+  error: windLoadError,
+} = useLazyLayer(
+  false,
+  async () => {
+    const { useWindLayer } = await import('@/modules/wind/useWindLayer')
+    return () => useWindLayer(viewer)
+  },
+  (layer) => layer.showWind,
+)
+const windLoading = computed(() => showWind.value && (!wind.value || wind.value.windLoading))
 
 watch(terrainError, (message) => {
   if (message) ElMessage.error({ message, grouping: true })
 })
 
-const { showClouds, cloudOptions, cloudError } = useVolumetricClouds(viewer)
-const { showGrid, gridShape, gridOptions, gridError, viewGridLayer } = useGrid(viewer)
 const {
-  mode: oceanMode,
-  waveStatus,
-  preview: previewWaves,
-  panel: oceanSettings,
-  options: oceanOptions,
-  loading: oceanLoading,
-  error: oceanError,
-} = useOcean(viewer)
+  active: showClouds,
+  layer: clouds,
+  error: cloudLoadError,
+} = useLazyLayer(
+  false,
+  async () => {
+    const { useVolumetricClouds } = await import('@/modules/volumetric-clouds/useVolumetricClouds')
+    return () => useVolumetricClouds(viewer)
+  },
+  (layer) => layer.showClouds,
+)
+const {
+  active: showGrid,
+  layer: grid,
+  error: gridLoadError,
+} = useLazyLayer(
+  false,
+  async () => {
+    const { useGrid } = await import('@/modules/grid/useGrid')
+    return () => useGrid(viewer)
+  },
+  (layer) => layer.showGrid,
+)
+const {
+  active: oceanMode,
+  layer: ocean,
+  error: oceanLoadError,
+} = useLazyLayer(
+  null as 'dynamic' | 'waves' | null,
+  async () => {
+    const { useOcean } = await import('@/modules/ocean/useOcean')
+    return () => useOcean(viewer)
+  },
+  (layer) => layer.mode,
+)
+const oceanLoading = computed(() => !!oceanMode.value && (!ocean.value || ocean.value.loading))
 
 function applyEnvironment(preset: Environment) {
   atmosphereOptions.value = { ...atmosphereOptions.value, ...preset.air }
-  if (showClouds.value) cloudOptions.value = { ...cloudOptions.value, ...preset.clouds }
-  if (oceanMode.value) oceanOptions.value = { ...oceanOptions.value, ...preset.ocean }
+  if (showClouds.value && clouds.value) {
+    clouds.value.cloudOptions = { ...clouds.value.cloudOptions, ...preset.clouds }
+  }
+  if (oceanMode.value && ocean.value) {
+    ocean.value.options = { ...ocean.value.options, ...preset.ocean }
+  }
 }
 
 watch(showWind, (enabled) => {
@@ -156,11 +200,11 @@ function prepareScreenshotCanvas(canvas: HTMLCanvasElement) {
         <span>山海集</span>
       </RouterLink>
       <div ref="globe" class="globe-container"></div>
-      <canvas ref="windCanvas" class="wind-canvas" aria-hidden="true"></canvas>
       <div v-if="status !== 'ready'" class="scene-message" role="status">
         <template v-if="status === 'loading'">正在加载三维地球…</template>
         <template v-else>地球加载失败。请确认浏览器支持 WebGL 2，然后刷新页面。</template>
       </div>
+      <div v-else-if="loadingImagery" class="imagery-progress" role="status">正在加载底图…</div>
 
       <GlobeToolbar :active="tools" @toggle="(key) => (tools[key] = !tools[key])" />
 
@@ -184,7 +228,12 @@ function prepareScreenshotCanvas(canvas: HTMLCanvasElement) {
             <ElSwitch v-model="display[item.key]" :aria-label="item.label" />
           </div>
         </FloatingPanel>
-        <PlotPanel :viewer="viewer" :open="tools.plot" @close="tools.plot = false" />
+        <PlotPanel
+          v-if="plotMounted"
+          :viewer="viewer"
+          :open="tools.plot"
+          @close="tools.plot = false"
+        />
         <FloatingPanel
           v-if="tools.vector"
           class="vector-window"
@@ -303,7 +352,7 @@ function prepareScreenshotCanvas(canvas: HTMLCanvasElement) {
               @click="showGrid = !showGrid"
             >
               <AppIcon name="toolbar" />
-              <span>网格</span>
+              <span>{{ showGrid && !grid ? '网格加载中…' : '网格' }}</span>
               <span class="switch-track" aria-hidden="true"></span>
             </ElButton>
             <ElButton
@@ -317,7 +366,9 @@ function prepareScreenshotCanvas(canvas: HTMLCanvasElement) {
               <AppIcon name="tools" />
             </ElButton>
           </div>
-          <p v-if="gridError" class="layer-message" role="status">{{ gridError }}</p>
+          <p v-if="gridLoadError || grid?.gridError" class="layer-message" role="status">
+            {{ gridLoadError || grid?.gridError }}
+          </p>
           <div class="config-row">
             <ElButton
               class="app-action tool-row"
@@ -342,7 +393,9 @@ function prepareScreenshotCanvas(canvas: HTMLCanvasElement) {
               <AppIcon name="tools" />
             </ElButton>
           </div>
-          <p v-if="windError" class="layer-message" role="status">{{ windError }}</p>
+          <p v-if="windLoadError || wind?.windError" class="layer-message" role="status">
+            {{ windLoadError || wind?.windError }}
+          </p>
           <div class="config-row">
             <ElButton
               class="app-action tool-row"
@@ -352,7 +405,7 @@ function prepareScreenshotCanvas(canvas: HTMLCanvasElement) {
               @click="showClouds = !showClouds"
             >
               <AppIcon name="cloud" />
-              <span>体积云</span>
+              <span>{{ showClouds && !clouds ? '体积云加载中…' : '体积云' }}</span>
               <span class="switch-track" aria-hidden="true"></span>
             </ElButton>
             <ElButton
@@ -366,7 +419,9 @@ function prepareScreenshotCanvas(canvas: HTMLCanvasElement) {
               <AppIcon name="tools" />
             </ElButton>
           </div>
-          <p v-if="cloudError" class="layer-message" role="status">{{ cloudError }}</p>
+          <p v-if="cloudLoadError || clouds?.cloudError" class="layer-message" role="status">
+            {{ cloudLoadError || clouds?.cloudError }}
+          </p>
           <ElButton
             class="app-action tool-row"
             role="switch"
@@ -392,12 +447,12 @@ function prepareScreenshotCanvas(canvas: HTMLCanvasElement) {
               ><span class="switch-track" aria-hidden="true"></span>
             </ElButton>
             <ElButton
-              v-if="oceanMode === 'dynamic'"
+              v-if="ocean && oceanMode === 'dynamic'"
               class="app-action settings-button"
               title="动态水域参数"
               aria-label="动态水域参数"
-              :aria-expanded="oceanSettings"
-              @click="oceanSettings = !oceanSettings"
+              :aria-expanded="ocean.panel"
+              @click="ocean.panel = !ocean.panel"
               ><AppIcon name="tools"
             /></ElButton>
           </div>
@@ -416,34 +471,36 @@ function prepareScreenshotCanvas(canvas: HTMLCanvasElement) {
               ><span class="switch-track" aria-hidden="true"></span>
             </ElButton>
             <ElButton
-              v-if="oceanMode === 'waves'"
+              v-if="ocean && oceanMode === 'waves'"
               class="app-action settings-button"
               title="三维海浪参数"
               aria-label="三维海浪参数"
-              :aria-expanded="oceanSettings"
-              @click="oceanSettings = !oceanSettings"
+              :aria-expanded="ocean.panel"
+              @click="ocean.panel = !ocean.panel"
               ><AppIcon name="tools"
             /></ElButton>
           </div>
-          <p v-if="oceanError" class="layer-message" role="status">{{ oceanError }}</p>
+          <p v-if="oceanLoadError || ocean?.error" class="layer-message" role="status">
+            {{ oceanLoadError || ocean?.error }}
+          </p>
           <p class="layer-hint">原生水域待接入。动态水域与三维海浪互斥。</p>
         </FloatingPanel>
         <GridPanel
-          v-if="showGrid && gridSettings"
-          v-model="gridOptions"
-          v-model:shape="gridShape"
-          @view-layer="viewGridLayer"
+          v-if="grid && showGrid && gridSettings"
+          v-model="grid.gridOptions"
+          v-model:shape="grid.gridShape"
+          @view-layer="grid.viewGridLayer"
           @close="gridSettings = false"
         />
         <OceanPanel
-          v-if="oceanMode && oceanSettings"
+          v-if="ocean && oceanMode && ocean.panel"
           :key="oceanMode"
           :waves="oceanMode === 'waves'"
           :flat="sceneMode === '2D' || morphing"
-          :wave-status="waveStatus"
-          @preview="previewWaves"
-          v-model:options="oceanOptions"
-          @close="oceanSettings = false"
+          :wave-status="ocean.waveStatus"
+          @preview="ocean.preview"
+          v-model:options="ocean.options"
+          @close="ocean.panel = false"
         />
         <FloatingPanel
           v-if="showWind && windSettings"
@@ -453,55 +510,16 @@ function prepareScreenshotCanvas(canvas: HTMLCanvasElement) {
           side="right"
           icon="wind"
         >
-          <div class="wind-controls">
-            <p v-if="windFps" aria-label="风场页面流畅度">
-              页面 {{ windFps }} fps · 帧间隔 P95 {{ windP95 }} ms
-            </p>
-            <label>
-              <span
-                >渲染模式 <output>{{ windBackend }}</output></span
-              >
-              <ElSelect
-                v-model="windEngine"
-                aria-label="风场渲染模式"
-                :options="[
-                  { value: 'auto', label: '自动（推荐）' },
-                  { value: 'gpu', label: 'GPU 高性能' },
-                  { value: 'canvas', label: 'Canvas 兼容' },
-                ]"
-              />
-            </label>
-            <p v-if="windWarning" role="status">{{ windWarning }}</p>
-            <label>
-              <span
-                >粒子密度 <output>{{ windDensity }}</output></span
-              >
-              <ElSlider
-                :show-tooltip="false"
-                :model-value="windDensity"
-                @change="windDensity = Number($event)"
-                :min="256"
-                :max="windDensityMax"
-                :step="1"
-              />
-            </label>
-            <label>
-              <span
-                >动画速度 <output>{{ windSpeed.toFixed(1) }}×</output></span
-              >
-              <ElSlider :show-tooltip="false" v-model="windSpeed" :min="0.2" :max="3" :step="0.1" />
-            </label>
-            <div class="wind-legend" aria-label="风速色标，单位米每秒">
-              <span>风速 m/s</span>
-              <div class="wind-colorbar"></div>
-              <div class="wind-ticks">
-                <span>0</span><span>10</span><span>20</span><span>30+</span>
-              </div>
-            </div>
-            <p>GFS · 近地面 10 m · 1° 网格</p>
-            <p v-if="windTimeLabel">{{ windTimeLabel }}</p>
-            <p>本地数据快照，非实时天气。<br />粒子沿风的去向流动，动画已加速。</p>
-          </div>
+          <WindPanel
+            v-if="wind && !windLoading"
+            v-model="wind.windOptions"
+            :colors="wind.windColors"
+            :max-speed="wind.windMaxSpeed"
+            :fps="wind.windFps"
+            :p95="wind.windP95"
+            :time="wind.windTimeLabel"
+          />
+          <p v-else>正在加载风场…</p>
         </FloatingPanel>
         <AtmospherePanel
           v-if="showAtmosphere && atmosphereSettings"
@@ -512,9 +530,9 @@ function prepareScreenshotCanvas(canvas: HTMLCanvasElement) {
           @close="atmosphereSettings = false"
         />
         <VolumetricCloudPanel
-          v-if="showClouds && cloudSettings"
+          v-if="clouds && showClouds && cloudSettings"
           @close="cloudSettings = false"
-          v-model="cloudOptions"
+          v-model="clouds.cloudOptions"
           :suspended="sceneMode !== '3D' || morphing"
         />
       </div>
@@ -540,7 +558,7 @@ function prepareScreenshotCanvas(canvas: HTMLCanvasElement) {
       <FrameRatePanel
         v-if="display.fps && viewer"
         :viewer="viewer"
-        :page-interval="showWind && !windLoading ? windFrameInterval : 0"
+        :page-interval="wind && showWind && !windLoading ? wind.windFrameInterval : 0"
       />
       <div
         v-if="display.coordinates"
@@ -597,54 +615,14 @@ function prepareScreenshotCanvas(canvas: HTMLCanvasElement) {
   inset: 0;
 }
 
-.wind-canvas {
-  position: absolute;
-  z-index: 1;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-}
-
 .wind-panel {
   top: 78px;
+  width: min(265px, calc(100vw - 32px));
 }
 
 .wind-panel :deep(.panel-content) {
   max-height: max(100px, calc(100dvh - 245px));
   overflow-x: hidden;
-}
-
-.wind-controls {
-  display: grid;
-  gap: 10px;
-  margin: 4px 7px 12px;
-  color: #aabbd4;
-  font-size: 0.7rem;
-}
-
-.wind-controls label {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 5px;
-}
-
-.wind-controls label > span,
-.wind-ticks {
-  display: flex;
-  justify-content: space-between;
-}
-
-.wind-controls p {
-  margin: 0;
-  line-height: 1.5;
-}
-
-.wind-colorbar {
-  height: 6px;
-  margin: 5px 0;
-  border-radius: 4px;
-  background: linear-gradient(90deg, #8bd9ff, #5ce5e0, #91ed9b, #f5eb83, #ffb767, #ff7784);
 }
 
 .panel-area {
@@ -707,6 +685,19 @@ function prepareScreenshotCanvas(canvas: HTMLCanvasElement) {
 
 .settings-button svg {
   width: 16px;
+}
+
+.imagery-progress {
+  position: absolute;
+  bottom: 52px;
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: none;
+  background: #111a2bcc;
+  color: #d1dcf1;
+  font-size: 13px;
+  border-radius: 6px;
+  padding: 6px 12px;
 }
 
 .scene-message {

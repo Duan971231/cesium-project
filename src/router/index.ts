@@ -1,5 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 
+import { loadGlobe, loadingGlobe } from './globe'
+
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
@@ -11,7 +13,7 @@ const router = createRouter({
     {
       path: '/globe',
       name: 'globe',
-      component: () => import('@/views/GlobeView.vue'),
+      component: loadGlobe,
     },
     {
       path: '/docs',
@@ -24,6 +26,18 @@ const router = createRouter({
       component: () => import('@/views/NotFoundView.vue'),
     },
   ],
+})
+
+router.beforeEach((to, from) => {
+  loadingGlobe.value = to.name === 'globe' && from.name !== 'globe'
+  if (loadingGlobe.value) to.meta['globeStart'] = performance.now()
+})
+
+router.afterEach(() => {
+  loadingGlobe.value = false
+})
+router.onError(() => {
+  loadingGlobe.value = false
 })
 
 export default router

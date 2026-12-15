@@ -22,6 +22,7 @@ interface WindRecord {
 
 export class WindField {
   readonly header: WindHeader
+  readonly maxSpeed: number
   readonly validTime: string
   private readonly u: number[]
   private readonly v: number[]
@@ -82,25 +83,11 @@ export class WindField {
     this.header = h
     this.u = u.data
     this.v = v.data
-  }
-
-  sample(longitude: number, latitude: number) {
-    if (!Number.isFinite(longitude) || !Number.isFinite(latitude)) return null
-    const { nx, ny, lo1, la1, dx, dy } = this.header
-    const x = ((((longitude - lo1) % 360) + 360) % 360) / dx
-    const y = (la1 - latitude) / dy
-    if (y < 0 || y > ny - 1) return null
-    const x0 = Math.floor(x)
-    const x1 = (x0 + 1) % nx
-    const y0 = Math.min(Math.floor(y), ny - 2)
-    const fx = x - x0
-    const fy = y - y0
-    const interpolate = (data: number[]) =>
-      (data[y0 * nx + x0]! * (1 - fx) + data[y0 * nx + x1]! * fx) * (1 - fy) +
-      (data[(y0 + 1) * nx + x0]! * (1 - fx) + data[(y0 + 1) * nx + x1]! * fx) * fy
-    const u = interpolate(this.u)
-    const v = interpolate(this.v)
-    return { u, v, speed: Math.hypot(u, v) }
+    let max = 0
+    for (let i = 0; i < this.u.length; i++) {
+      max = Math.max(max, Math.hypot(this.u[i]!, this.v[i]!))
+    }
+    this.maxSpeed = Math.max(1, Math.ceil(max))
   }
 
   createTextureData() {

@@ -50,8 +50,9 @@ precision highp int;
 in vec2 v_textureCoordinates;
 uniform sampler2D u_state;
 uniform sampler2D u_wind;
-uniform int u_side;
-uniform int u_history;
+uniform int u_rows;
+uniform float u_dropRate;
+uniform float u_dropRateBump;
 uniform float u_dt;
 uniform float u_time;
 uniform float u_scale;
@@ -83,11 +84,11 @@ vec4 spawn(vec2 id, float generation) {
 }
 void main() {
   ivec2 pixel=ivec2(gl_FragCoord.xy);
-  int slot=pixel.y/u_side;
-  ivec2 id=ivec2(pixel.x,pixel.y % u_side);
+  int slot=pixel.y/u_rows;
+  ivec2 id=ivec2(pixel.x,pixel.y % u_rows);
   if(slot>0) {
     int sourceSlot=u_shift ? slot-1 : slot;
-    out_FragColor=texelFetch(u_state,ivec2(id.x,id.y+sourceSlot*u_side),0); return;
+    out_FragColor=texelFetch(u_state,ivec2(id.x,id.y+sourceSlot*u_rows),0); return;
   }
   vec4 p=texelFetch(u_state,id,0);
   if(p.a<.5 || p.b+u_dt>6.0 || abs(p.y)>85.0 || !visible(p.xy)) {
@@ -95,6 +96,10 @@ void main() {
   }
   // Midpoint integration follows curved flow more accurately than Euler steps.
   vec2 w=wind(p.xy);
+  float rate=u_dropRate+u_dropRateBump*clamp(1.0-length(w)/10.0,0.0,1.0);
+  if(hash(vec2(id)+vec2(u_time,13.7))<1.0-pow(1.0-rate,30.0*u_dt)) {
+    out_FragColor=spawn(vec2(id),p.a); return;
+  }
   float cosLat=max(cos(radians(p.y)),.087);
   vec2 d=vec2(w.x/cosLat,w.y)*u_dt*u_scale/111320.0;
   vec2 mid=p.xy+d*.5;
@@ -107,7 +112,7 @@ void main() {
 
 export const drawVertex = `
 precision highp float;
-in vec2 a_particle;
+uniform int u_rows;
 in vec2 a_trail;
 uniform sampler2D u_state;
 uniform sampler2D u_wind;
@@ -121,15 +126,19 @@ out float v_edge;
 out float v_valid;
 out float v_speed;
 ${coordinates}
-vec4 state(float slot) { return texture(u_state,vec2(a_particle.x,(slot+a_particle.y)/u_historySize)); }
+vec4 state(int slot) {
+  int width=textureSize(u_state,0).x;
+  ivec2 pixel=ivec2(gl_InstanceID % width,gl_InstanceID / width+slot*u_rows);
+  return texelFetch(u_state,pixel,0);
+}
 void main() {
   float slot=a_trail.x;
-  vec4 p=state(slot), head=state(0.0);
-  vec4 neighbor=state(slot<.5 ? 1.0 : slot-1.0);
+  vec4 p=state(int(slot)), head=state(0);
+  vec4 neighbor=state(slot<.5 ? 1 : int(slot)-1);
   vec4 clip=u_viewProjection*vec4(mapPosition(p.xy),1.0);
   vec4 other=u_viewProjection*vec4(mapPosition(neighbor.xy),1.0);
   vec2 ndc=clip.xy/max(clip.w,.00001), nextNdc=other.xy/max(other.w,.00001);
-  vec2 direction=(ndc-nextNdc)*u_viewport;
+  vec2 direction=(slot<.5 ? nextNdc-ndc : ndc-nextNdc)*u_viewport;
   float magnitude=length(direction);
   vec2 normal=magnitude>.0001 ? vec2(-direction.y,direction.x)/magnitude : vec2(0.0,1.0);
   clip.xy+=normal*a_trail.y*u_lineWidth/u_viewport*clip.w;
@@ -151,15 +160,19 @@ in float v_alpha;
 in float v_edge;
 in float v_valid;
 in float v_speed;
+uniform float u_opacity;
+uniform vec2 u_domain;
+uniform vec2 u_displayRange;
+uniform vec3 u_color0, u_color1, u_color2, u_color3, u_color4, u_color5;
 vec3 color(float s) {
-  vec3 colors[6]=vec3[6](vec3(.545,.851,1.),vec3(.361,.898,.878),vec3(.569,.929,.608),
-    vec3(.961,.922,.514),vec3(1.,.718,.404),vec3(1.,.467,.518));
-  float value=clamp(s/6.0,0.0,5.0); int a=int(floor(value));
+  vec3 colors[6]=vec3[6](u_color0,u_color1,u_color2,u_color3,u_color4,u_color5);
+  float value=5.0*clamp((s-u_domain.x)/max(u_domain.y-u_domain.x,.001),0.0,1.0);
+  int a=int(floor(value));
   return mix(colors[a],colors[min(a+1,5)],fract(value));
 }
 void main() {
-  if(v_valid<.999) discard;
-  float alpha=v_alpha*(1.0-smoothstep(.55,1.0,abs(v_edge)))*.9;
+  if(v_valid<.999 || v_speed<u_displayRange.x || v_speed>u_displayRange.y) discard;
+  float alpha=v_alpha*(1.0-smoothstep(.55,1.0,abs(v_edge)))*u_opacity;
   if(alpha<.01) discard;
   out_FragColor=vec4(color(v_speed),alpha);
 }

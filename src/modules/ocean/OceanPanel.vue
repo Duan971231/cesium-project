@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import 'element-plus/es/components/color-picker/style/css'
+import 'element-plus/es/components/slider/style/css'
 
 import { ElButton, ElColorPicker, ElSlider, ElSwitch } from 'element-plus'
 
