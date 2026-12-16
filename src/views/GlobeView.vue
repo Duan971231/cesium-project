@@ -19,6 +19,23 @@ import type { Environment } from '@/modules/atmosphere/environment'
 import { baseMaps, sceneModes } from '@/modules/map/useMapControls'
 
 const GridPanel = defineAsyncComponent(() => import('@/modules/grid/GridPanel.vue'))
+const FloodPanel = defineAsyncComponent(() => import('@/modules/experiments/flood/FloodPanel.vue'))
+const experiments = reactive([
+  { key: 'flood', label: '点源放水', enabled: false, settings: false },
+  { key: 'dam', label: '坝体溃堤', enabled: false, settings: false },
+])
+
+const activeExperiment = ref('')
+function toggleExperiment(item: (typeof experiments)[number], settings = false) {
+  if (!settings) item.enabled = !item.enabled
+  item.settings = item.enabled && (!settings || !item.settings)
+  if (item.settings) {
+    activeExperiment.value = item.key
+    for (const other of experiments) if (other !== item) other.settings = false
+  } else if (!item.enabled && activeExperiment.value === item.key) {
+    activeExperiment.value = experiments.find((other) => other.enabled)?.key ?? ''
+  }
+}
 const OceanPanel = defineAsyncComponent(() => import('@/modules/ocean/OceanPanel.vue'))
 const PlotPanel = defineAsyncComponent(() => import('@/modules/plot/components/PlotPanel.vue'))
 const RegionScreenshot = defineAsyncComponent(
@@ -39,6 +56,7 @@ const initialTool = computed(() =>
   initialDemo.value === 'geojson' ? 'vector' : initialDemo.value ? 'demos' : undefined,
 )
 const tools = reactive({
+  experiments: false,
   layers: false,
   plot: false,
   vector: initialTool.value === 'vector',
@@ -215,6 +233,51 @@ function prepareScreenshotCanvas(canvas: HTMLCanvasElement) {
       />
 
       <div class="panel-area">
+        <FloatingPanel
+          v-if="tools.experiments"
+          title="实验功能"
+          side="left"
+          icon="lab"
+          @close="tools.experiments = false"
+        >
+          <div v-for="item in experiments" :key="item.key" class="config-row">
+            <ElButton
+              class="app-action tool-row"
+              role="switch"
+              :aria-checked="item.enabled"
+              :disabled="status !== 'ready'"
+              @click="toggleExperiment(item)"
+            >
+              <AppIcon name="terrain" />
+              <span>{{ item.label }}</span>
+              <span class="switch-track" aria-hidden="true"></span>
+            </ElButton>
+            <ElButton
+              v-if="item.enabled"
+              class="app-action settings-button"
+              :aria-label="item.label + '参数'"
+              :aria-expanded="item.settings"
+              @click="toggleExperiment(item, true)"
+            >
+              <AppIcon name="tools" />
+            </ElButton>
+          </div>
+          <p class="layer-hint">切换实验会暂停并隐藏上一场。打开参数可切回，关闭开关清空结果。</p>
+        </FloatingPanel>
+        <template v-for="item in experiments" :key="item.key">
+          <FloodPanel
+            v-if="item.enabled && viewer"
+            :dam="item.key === 'dam'"
+            :active="activeExperiment === item.key"
+            :viewer="viewer"
+            :hidden="!item.settings"
+            :available="sceneMode === '3D' && !morphing"
+            :terrain="showTerrain"
+            :loading="terrainLoading"
+            @enable-terrain="showTerrain = true"
+            @close="item.settings = false"
+          />
+        </template>
         <FloatingPanel
           v-if="tools.settings"
           title="工具栏设置"

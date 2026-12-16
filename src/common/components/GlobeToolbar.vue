@@ -8,6 +8,7 @@ import AppIcon from '@/components/AppIcon.vue'
 
 const tools = [
   { key: 'layers', icon: 'layers', label: '图层' },
+  { key: 'experiments', icon: 'lab', label: '实验功能' },
   { key: 'plot', icon: 'draw', label: '标绘' },
   { key: 'vector', icon: 'vector', label: '矢量' },
   { key: 'demos', icon: 'globe', label: '示例' },
@@ -130,7 +131,7 @@ const actionsId = useId()
 
 @media (max-width: 580px) {
   .globe-toolbar {
-    --action-size: min(33px, calc((100vw - 98px) / 7));
+    --action-size: min(33px, calc((100vw - 98px) / 8));
     right: 10px;
   }
   .action {

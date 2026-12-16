@@ -12,7 +12,7 @@ import { usePanelDrag } from '@/composables/usePanelDrag'
 const props = defineProps<{
   title: string
   side: 'left' | 'right'
-  icon: 'draw' | 'layers' | 'cloud' | 'wind' | 'globe' | 'vector' | 'tools'
+  icon: 'draw' | 'layers' | 'cloud' | 'wind' | 'globe' | 'vector' | 'tools' | 'lab'
   hidden?: boolean
 }>()
 

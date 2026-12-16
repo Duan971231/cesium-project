@@ -16,6 +16,7 @@ export interface Context {
   webgl2: boolean
   colorBufferFloat: boolean
   floatingPointTexture: boolean
+  textureFloatLinear: boolean
 }
 export interface FrameState {
   context: Context
@@ -35,12 +36,13 @@ interface Engine {
   ShaderProgram: { fromCache(options: Options): Program }
   VertexArray: new (options: Options) => Resource
   Buffer: {
-    createVertexBuffer(options: Options): Resource
+    createVertexBuffer(options: Options): Resource & { copyFromArrayView(data: Float32Array): void }
+    createIndexBuffer(options: Options): Resource
   }
   ComputeCommand: new (options: Options) => Compute
   DrawCommand: new (options: Options) => unknown
   RenderState: { fromCache(options: Options): unknown }
   Pass: { TRANSLUCENT: number }
-  BufferUsage: { STATIC_DRAW: number }
+  BufferUsage: { STATIC_DRAW: number; DYNAMIC_DRAW: number }
 }
 export const Gpu = Cesium as unknown as Engine

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 const paths = {
+  lab: 'M9 3h6m-5 0v6L4 19q-1 2 2 2h12q3 0 2-2L14 9V3M7 14q2-1 5 0t5 0',
   toolbar: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
   fps: 'M3 19V5m0 14h18M6 14l4-5 4 3 6-8',
   vector: 'M6 6h12v12H6zM3 3h6v6H3zM15 15h6v6h-6z',
